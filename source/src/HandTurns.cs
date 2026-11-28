@@ -37,6 +37,7 @@ namespace ScopeHandjob
         private static bool NobodyBehind()
         {
             if (gunTookHand) return false; // the game's own left-hand action waits: new presses go behind it, not into this move
+            if (CommandsWaiting) return false; // a reload / check / door command waits for the hand to be back
             if (waiting.Count > 0) return false;
             if (moveTicket != null && HandQueue.Holds(moveTicket)) return HandQueue.IsLast(moveTicket);
             return !HandQueue.OthersWaiting(QueueOwner);
@@ -50,6 +51,11 @@ namespace ScopeHandjob
         {
             why = null;
             if (startTicket != null) return true; // checked when its turn came
+            if (CommandsWaiting)
+            {
+                why = "a game command waits for the hand (reload, check, door...)";
+                return false;
+            }
             if (waiting.Count > 0)
             {
                 why = "earlier presses are waiting";

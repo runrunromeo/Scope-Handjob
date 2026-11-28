@@ -11,7 +11,7 @@ namespace ScopeHandjob
         // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.2.1";
+        public const string Version = "1.3.0";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static ManualLogSource Log;
@@ -20,7 +20,7 @@ namespace ScopeHandjob
         {
             Log = Logger;
             Settings.Bind(Config);
-            Settings.ZoomKeyStrokes.SettingChanged += (_, __) => HandDriver.OnZoomKeyStrokesChanged();
+            Settings.HardcoreMode.SettingChanged += (_, __) => HandDriver.OnZoomKeyStrokesChanged(); // ring scale on / off
             try
             {
                 Patches.Install(new Harmony(Guid));
@@ -35,6 +35,7 @@ namespace ScopeHandjob
         private void Start() // every plugin has loaded by now
         {
             Patches.InstallOverrides(); // e.g. Fika's SetScopeMode override, which sends the change to the other players
+            Patches.InstallInteractionHolds(); // doors / switches / loot wait for the hand (EFT.Player and e.g. Fika's FikaPlayer)
             Settings.FindPipDisabler();
             Settings.FindDevBuild();
         }
@@ -43,7 +44,9 @@ namespace ScopeHandjob
         {
             StanceSupport.Tick();
             ScopeScreens.Tick();
+            HandDriver.TickHeldCommands(); // reload / check / door commands held until the hand was back
             HandDriver.TickQueue(); // left-hand queue shared with the other Handjob mods
+            HandDriver.TickReleaseKey(); // Release Hand From Ring Key (double tap)
         }
     }
 }

@@ -145,7 +145,7 @@ namespace ScopeHandjob
         /// </summary>
         private static float KnobScaleFor(ScopeZoomHandler z)
         {
-            if (Settings.ZoomKeyStrokes.Value) return 1f; // turning in strokes: the ring turns as far as the real one (user 2026-11-27)
+            if (Settings.Hardcore) return 1f; // turning in strokes: the ring turns as far as the real one (user 2026-11-27)
             if (!Settings.Active) return 1f; // switched off / standing aside: the game's own ring turn
             if (!TryGetMainController(out _, out Player.FirearmController fc)) return 1f;
             EFT.Firearms firearms = FirearmsOf(fc);
@@ -287,7 +287,10 @@ namespace ScopeHandjob
             ScopeZoomHandler z = target.Zoom;
             if (regrip)
             {
-                regripProgress = Mathf.MoveTowards(regripProgress, 1f, dt / Mathf.Max(0.01f, Settings.RegripTime.Value));
+                float regripTime = Settings.RegripTime.Value;
+                regripTime /= RegripBoost(z);  // Smarter Regrip: faster while scrolls wait
+                CapScrollDuringRegrip(z);      // ...and no more than one stroke of them
+                regripProgress = Mathf.MoveTowards(regripProgress, 1f, dt / Mathf.Max(0.01f, regripTime));
                 knobTwist = Mathf.Lerp(regripFrom, regripTo, Ease(regripProgress));
                 lift = Mathf.Sin(Mathf.PI * regripProgress);
                 holdTimer = 0f;
@@ -326,6 +329,7 @@ namespace ScopeHandjob
                 holdTimer = 0f;
                 return;
             }
+            if (mwok) blocked = 0; // holding the ring: the whole range is one wrist turn, never a regrip
             if (blocked != 0)
             {
                 // At a limit with zoom still to go: let go, back to the other limit, grip again.
@@ -337,6 +341,7 @@ namespace ScopeHandjob
             knobTwist = strokeHand + (KnobT(z, fov) - strokeT) * knobTotal;
             frozenFov = fov;
             if (Mathf.Abs(fov - ZoomTarget(z)) > 1e-3f) holdTimer = 0f; // still turning
+            PreRegrip(z); // Smarter Regrip: grip again during a pause when the wrist is near its end
         }
 
         /// <summary>
@@ -441,7 +446,7 @@ namespace ScopeHandjob
             fastTime = Settings.FastTwistTime.Value;
             sweeping = false;
             float wrist = Mathf.Abs(fastTo - fastFrom);
-            if (Settings.ZoomKeyStrokes.Value && wrist > 1f && Mathf.Abs(knobTotal) > 1f)
+            if (Settings.Hardcore && wrist > 1f && Mathf.Abs(knobTotal) > 1f)
             {
                 float tFrom = KnobT(z, fastFovFrom), tEnd = KnobT(z, sweepFovEnd);
                 float needed = Mathf.Abs(tEnd - tFrom) * Mathf.Abs(knobTotal); // degrees the ring still has to turn
@@ -460,7 +465,7 @@ namespace ScopeHandjob
             }
             fastTwist = true;
             fastProgress = 0f;
-            Log($"quick twist{(Settings.ZoomKeyStrokes.Value ? first ? " (in strokes, first)" : " (in strokes, next)" : "")}: hand {fastFrom:0} -> {fastEnd:0} deg, " +
+            Log($"quick twist{(Settings.Hardcore ? first ? " (in strokes, first)" : " (in strokes, next)" : "")}: hand {fastFrom:0} -> {fastEnd:0} deg, " +
                 $"fov {fastFovFrom:0.###} -> {fastFovTo:0.###}{(sweeping ? ", more to come" : "")}");
         }
 
@@ -474,6 +479,7 @@ namespace ScopeHandjob
             pendingStates = (ScopeState[])states.Clone();
             modeDone = false;
             float start = PrepareFastTwist();
+            GripModeKey(ref start); // holding the ring: twist from where the hand is
             if (phase == Phase.Hold)
             {
                 holdTimer = 0f;

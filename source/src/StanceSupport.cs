@@ -127,6 +127,9 @@ namespace ScopeHandjob
             HandDriver.Log("Short Stock: lowering to idle before the magnification change");
         }
 
+        /// <summary>The gun is lowered out of Short Stock for a zoom change: the hand lets go right after the scroll.</summary>
+        internal static bool Lowered => state == State.Lowered || state == State.Lowering;
+
         /// <summary>Any zoom activity (input, the hand moving) keeps Short Stock away a little longer.</summary>
         internal static void Touch()
         {
@@ -168,7 +171,7 @@ namespace ScopeHandjob
                     return;
                 }
                 if (HandDriver.Busy) lastActivity = Time.time;
-                if (Time.time - lastActivity < Mathf.Max(0.3f, Settings.HoldTime.Value)) return;
+                if (Time.time - lastActivity < 0.3f) return; // the hand itself lets go right after the scroll here (Busy above)
                 object shortStock = shortStockProperty.GetValue(controller, null);
                 if (shortStock != null)
                 {

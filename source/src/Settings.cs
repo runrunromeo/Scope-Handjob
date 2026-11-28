@@ -38,7 +38,7 @@ namespace ScopeHandjob
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> IgnoreEmptyModeKey;
         internal static ConfigEntry<bool> WaitForHand;
-        internal static ConfigEntry<bool> ZoomKeyStrokes;
+        internal static ConfigEntry<UnityEngine.KeyCode> ReleaseKey;
         internal static ConfigEntry<bool> WheelOnlyAiming, ModeKeyOnlyAiming;
         internal static ConfigEntry<float> LeverDarken, LeverBlur;
         internal static ConfigEntry<bool> ScreensAlwaysOn;
@@ -46,7 +46,7 @@ namespace ScopeHandjob
 
         internal static ConfigEntry<float> ReachTime;
         internal static ConfigEntry<float> ReturnTime;
-        internal static ConfigEntry<float> HoldTime;
+        internal static ConfigEntry<float> LetGoAfterNoZoom;
         internal static ConfigEntry<float> SwitchTime;
         internal static ConfigEntry<float> CoverSpeed;
         internal static ConfigEntry<float> RegripTime, FastTwistTime;
@@ -55,6 +55,12 @@ namespace ScopeHandjob
         internal static ConfigEntry<bool> ShakeEnabled;
         internal static ConfigEntry<float> ShakeStrength;
         internal static ConfigEntry<bool> ShakeModeKey;
+
+        // Hardcore Mode (1.3.0): off = the hand holds the ring, its whole range in one wrist turn (wheel and zoom key);
+        // on = real ring turn, in strokes with regrips (Smarter Regrip), the zoom key too. One "Let Go After No Zoom" timer.
+        internal static ConfigEntry<bool> HardcoreMode;
+        internal static bool Hardcore => HardcoreMode.Value;
+        internal static float HoldSeconds => LetGoAfterNoZoom.Value;
 
         // The motion values the hand poses were made with (the dev build lets you change them while posing).
         internal static HandSide HandToUse => HandSide.Left;
@@ -77,10 +83,9 @@ namespace ScopeHandjob
         internal static float PoseValueDefault(int i) => PoseDefaults[i];
 
         // Defaults: the values the hand animations were tuned with.
-        private const float DefReach = 0.5f, DefReturn = 0.5f, DefHold = 0.45f, DefSwitch = 0.165f, DefRegrip = 0.4f, DefFastTwist = 0.35f;
+        private const float DefReach = 0.5f, DefReturn = 0.5f, DefSwitch = 0.165f, DefRegrip = 0.4f, DefFastTwist = 0.35f;
         private const float DefShake = 1f, DefCoverSpeed = 2.5f;
-        private const bool DefStrokes = false; // off by default: only for players who want the extra immersion
-        private const string SectionStance = "3. Stance Overhaul", SectionShake = "4. Gun Shake";
+        private const string SectionStance = "3. Stance Overhaul", SectionShake = "4. Gun Shake", SectionHardcore = "5. Hardcore Immersion";
 
         /// <summary>The mod works now: Enabled, (public release) Scope Handjob Dev is not installed and switched on too, and
         /// PiP Disabler is not installed and switched on.</summary>
@@ -142,12 +147,9 @@ namespace ScopeHandjob
                 new ConfigDescription("Off = vanilla instant magnification change.", null, Order(10)));
             WaitForHand = config.Bind(general, "Wait For Hand", true,
                 new ConfigDescription("On = magnification only changes once the hand reaches the scope. Off = changes instantly, the hand is only for looks.", null, Order(8)));
-            ZoomKeyStrokes = config.Bind(general, "Zoom Key On Knob: Turn In Strokes", DefStrokes,
-                new ConfigDescription("Zoom / mode key on a scope with a zoom ring (lowest <-> highest magnification): " +
-                                      "On = the hand turns the ring the way it does with the mouse wheel, only quickly and by itself: " +
-                                      "it twists as far as the wrist goes, lets go, goes back, grips again and carries on until the " +
-                                      "ring is at the end. The ring turns as far as the real one (no Ring Turn Scale). " +
-                                      "Off = one quick twist takes it all the way.", null, Order(7)));
+            ReleaseKey = config.Bind(general, "Release Hand From Ring Key (Double Tap)", UnityEngine.KeyCode.LeftAlt,
+                new ConfigDescription("Double tap this key to take the hand off a scope's zoom ring now, instead of waiting for Let Go After " +
+                                      "No Zoom. Does nothing while the hand is not on a zoom ring. None = off.", null, Order(7)));
             IgnoreEmptyModeKey = config.Bind(general, "Ignore Mode Key When Nothing Changes", true,
                 new ConfigDescription("On = the mode key does nothing at all (no button press animation, no gun wobble) on sights that have only one mode, " +
                                       "so there is nothing to switch. Off = vanilla: the press animation still plays.", null, Order(5)));
@@ -181,8 +183,11 @@ namespace ScopeHandjob
                 new ConfigDescription("Seconds for the hand to travel to the scope.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(10)));
             ReturnTime = config.Bind(timing, "Return Time", DefReturn,
                 new ConfigDescription("Seconds for the hand to travel back to its normal place.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(9)));
-            HoldTime = config.Bind(timing, "Hold After Zoom", DefHold,
-                new ConfigDescription("Variable scopes: seconds the hand stays on the knob after the last scroll before going back.", new AcceptableValueRange<float>(0f, 3f), Order(8)));
+            LetGoAfterNoZoom = config.Bind(timing, "Let Go After No Zoom", 3f,
+                new ConfigDescription("Variable scopes: seconds without zooming (no scroll, no zoom key) before the hand lets go of the zoom ring " +
+                                      "and goes back. It also lets go when you stop aiming (if it aimed meanwhile), when you fire, and with the " +
+                                      "Release Hand From Ring Key. A zoom-key twist alone, and Stance Overhaul's Short Stock, let go right away.",
+                    new AcceptableValueRange<float>(0.2f, 10f), Order(8)));
             SwitchTime = config.Bind(timing, "Switch Time", DefSwitch,
                 new ConfigDescription("Lever / flip magnifier: seconds the hand spends moving it. The magnification changes when it is done.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(7)));
             RegripTime = config.Bind(timing, "Regrip Time", DefRegrip,
@@ -212,6 +217,40 @@ namespace ScopeHandjob
             ShakeStrength = config.Bind(shake, "Shake Strength", DefShake,
                 new ConfigDescription("How strong the jolt is, for the mouse wheel and the mode key alike. 0 = none, 3 = strongest. Default " + DefShake + ".",
                     new AcceptableValueRange<float>(0f, 3f), Order(8)));
+            BindHardcore(config);
+        }
+
+        /// <summary>
+        /// Hardcore Mode, the last section. It replaces "1. General / Zoom Key On Knob: Turn In Strokes": on first start its
+        /// old value is carried over (it is still in the file as an orphaned entry), so players who had it on keep hardcore.
+        /// </summary>
+        private static void BindHardcore(ConfigFile config)
+        {
+            var definition = new ConfigDefinition(SectionHardcore, "Hardcore Mode");
+            var old = new ConfigDefinition("1. General", "Zoom Key On Knob: Turn In Strokes");
+            System.Collections.Generic.Dictionary<ConfigDefinition, string> orphans = null;
+            try
+            {
+                orphans = HarmonyLib.AccessTools.Property(typeof(ConfigFile), "OrphanedEntries")?.GetValue(config, null)
+                    as System.Collections.Generic.Dictionary<ConfigDefinition, string>;
+            }
+            catch (System.Exception)
+            {
+                // no migration
+            }
+            bool fresh = orphans != null && !orphans.ContainsKey(definition);
+            HardcoreMode = config.Bind(definition, false,
+                new ConfigDescription("Off = the hand takes hold of a scope's zoom ring and turns its whole range in one wrist turn, with the " +
+                                      "mouse wheel and with the zoom key. On = the ring turns as far as the real one, so the hand lets go at " +
+                                      "the end of its wrist turn and grips again (mouse wheel), and the zoom key turns it stroke by stroke.",
+                    null, Order(10)));
+            if (orphans == null || !orphans.TryGetValue(old, out string was)) return;
+            orphans.Remove(old);
+            if (fresh && bool.TryParse(was, out bool on) && on)
+            {
+                HardcoreMode.Value = true;
+                Plugin.Log.LogInfo(Plugin.LogTag + " 'Zoom Key On Knob: Turn In Strokes' was on: Hardcore Mode is on");
+            }
         }
 
         private static ConfigurationManagerAttributes Order(int order) => new ConfigurationManagerAttributes { Order = order };

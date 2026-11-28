@@ -38,6 +38,73 @@ namespace ScopeHandjob
             MethodBase ikProcess = AccessTools.Method(typeof(Player), "IkProcess", new[] { typeof(float) });
             if (ikProcess == null) throw new MissingMethodException("game method not found for IkProcessPrefix");
             harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPrefix)) { priority = Priority.Last });
+            // Reload / magazine check / chamber check wait while the hand is out (1.3.0; doors etc.: InstallInteractionHolds).
+            MethodBase translate = AccessTools.Method(typeof(GamePlayerOwner), "TranslateCommand", new[] { typeof(EFT.InputSystem.ECommand) });
+            if (translate != null) harmony.Patch(translate, prefix: new HarmonyMethod(typeof(Patches), nameof(TranslateCommandPrefix)));
+            else Plugin.Log.LogWarning(Plugin.LogTag + " GamePlayerOwner.TranslateCommand not found: reload / check commands will not wait for the hand");
+        }
+
+        /// <summary>
+        /// Plugin.Start (1.3.0): doors (StartInteraction: open / close / breach / unlock), other world objects
+        /// (ExecuteInteraction: switches...) and loot (Interact) wait while the hand is out. Hooked on EFT.Player and on every
+        /// subclass that overrides them, so the outermost one waits: Fika's FikaPlayer sends its packet after base, so the
+        /// whole call, packet included, waits and the other players stay in step.
+        /// </summary>
+        internal static void InstallInteractionHolds()
+        {
+            if (harmonyInstance == null) return;
+            Type baseType = typeof(Player);
+            var signatures = new (string Name, Type[] Args)[]
+            {
+                ("StartInteraction", new[] { typeof(EFT.Interactive.WorldInteractiveObject), typeof(EFT.Interactive.InteractionResult), typeof(Action) }),
+                ("ExecuteInteraction", new[] { typeof(EFT.Interactive.WorldInteractiveObject), typeof(EFT.Interactive.InteractionResult) }),
+                ("Interact", new[] { typeof(EFT.InventoryLogic.IItemOwner), typeof(Comfort.Common.Callback) }),
+            };
+            string gameAssembly = baseType.Assembly.GetName().Name;
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                try
+                {
+                    if (asm.IsDynamic) continue;
+                    if (asm != baseType.Assembly && !Array.Exists(asm.GetReferencedAssemblies(), n => n.Name == gameAssembly)) continue;
+                    Type[] types;
+                    try
+                    {
+                        types = asm.GetTypes();
+                    }
+                    catch (ReflectionTypeLoadException partial)
+                    {
+                        types = partial.Types;
+                    }
+                    foreach (Type t in types)
+                    {
+                        if (t == null || (t != baseType && !t.IsSubclassOf(baseType))) continue;
+                        foreach ((string name, Type[] args) in signatures)
+                        {
+                            MethodInfo m = t.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                                null, args, null);
+                            if (m == null || m.IsAbstract) continue;
+                            harmonyInstance.Patch(m, prefix: new HarmonyMethod(typeof(Patches), nameof(InteractionPrefix)));
+                            if (t != baseType) Plugin.Log.LogInfo(Plugin.LogTag + " interactions wait for the hand also in " + t.FullName + "." + name + " (" + asm.GetName().Name + ")");
+                        }
+                    }
+                }
+                catch (Exception error)
+                {
+                    Plugin.Log.LogWarning(Plugin.LogTag + " could not look at " + asm.GetName().Name + " for interaction overrides: " + error.Message);
+                }
+            }
+        }
+
+        private static bool InteractionPrefix(Player __instance, MethodBase __originalMethod, object[] __args) =>
+            HandDriver.HoldInteraction(__instance, __originalMethod, __args);
+
+        private static bool TranslateCommandPrefix(GamePlayerOwner __instance, EFT.InputSystem.ECommand command,
+            ref EFT.InputSystem.InputNode.ETranslateResult __result)
+        {
+            if (HandDriver.HoldGameCommand(__instance, command)) return true;
+            __result = EFT.InputSystem.InputNode.ETranslateResult.Block; // taken: given to the game again once the hand is back
+            return false;
         }
 
         private static void Patch(Harmony harmony, MethodBase target, string prefix = null, string postfix = null)
