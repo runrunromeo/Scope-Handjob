@@ -39,9 +39,9 @@ A BepInEx client mod for **SPT 4.1.6**.
 
 ## What it does
 
-- **Mouse wheel zoom** on variable scopes: the hand grips the zoom knob and turns it with the magnification. If the knob has to turn further than a wrist can, the hand lets go, goes back and grips again.
+- **Mouse wheel zoom** on variable scopes: the hand takes hold of the zoom ring and turns its whole range in one wrist turn, so there is no letting go while you scroll. It lets go after a few seconds without zooming (**Let Go After No Zoom**), when you stop aiming, when you fire, or when you double tap the **Release Hand From Ring Key**. With **Hardcore Mode** on, the ring turns as far as the real one: the hand lets go at the end of its wrist turn and grips again (during a pause, and faster while you keep scrolling).
 - **Zoom / mode key** :
-  - Variable scopes: one quick twist from lowest to highest magnification, or back. Or, with **Turn In Strokes** on, the hand turns the knob stroke by stroke like with the mouse wheel, only quickly and by itself.
+  - Variable scopes: one quick twist from lowest to highest magnification, or back. With **Hardcore Mode** on, the hand turns the ring stroke by stroke, only quickly and by itself.
   - Lever scopes (ELCAN Specter DR, Valday PS-320): the hand throws the lever, and the picture through the scope goes dark for a moment mid-throw.
   - EOTech HHS-1 and magnifier combos: the hand flips the magnifier over, and the magnifier moves with the hand.
   - Aimpoint CS ([WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0)): the thumb flicks the rear lens cover open, and the index finger flicks it shut again.
@@ -49,12 +49,13 @@ A BepInEx client mod for **SPT 4.1.6**.
 - **Thermal / night vision screens** keep their picture when you are not aiming, like a real powered sight (can be turned off, with its own frame rate limit).
 - **Waits for the hand:** the change happens when the hand gets there, not before.
 - **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and on the way back it first turns back from the knob twist, lever throw or magnifier flip.
-- **The left hand waits its turn:** while you reload, check the magazine, chamber or fire mode, or open a door, a zoom change waits until the hand is free (it is dropped after 2 seconds, never done without the hand). If the game needs the hand mid-move, the hand goes back at once. Other mods that use the same shared left-hand queue take turns with it.
+- **The left hand waits its turn:** while you reload, check the magazine, chamber or fire mode, or open a door, a zoom change waits until the hand is free (it is dropped after 2 seconds, never done without the hand). Other mods that use the same shared left-hand queue take turns with it.
+- **Reload, checks and doors wait for the hand:** while the hand is on the scope, a reload, a magazine or chamber check, a door, a switch or looting first sends the hand back to the handguard at your Return Time, then the action starts.
 - **Fast presses:** the mode key counts at most 4 presses a second. Every press that counts gets its own hand movement.
 - **Sights with nothing to switch:** pressing the mode key on a sight with only one mode does nothing at all, with no press animation and no gun wobble.
 - **Canted sights** (on a 45° mount): while you aim through the canted sight, the mode key works on the canted sight only. While you are not aiming, it works on the main scope.
 - **Gun shake:** the gun gives a small jolt when the hand leaves the handguard, works the scope, and comes back.
-- **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
+- **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
 - **Fika:** teammates see your scope change when your hand makes it, not at the key press.
 - **[PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler):** while [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler) is installed and switched on, this mod stands aside and the game changes zoom the vanilla way.
 
@@ -79,7 +80,7 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 |---|---|---|
 | 1. General | Enabled | Off = vanilla instant changes. |
 | | Wait For Hand | On = the change waits for the hand. Off = instant change, and the hand only moves for looks. |
-| | Zoom Key On Knob: Turn In Strokes | On = the zoom key turns a variable scope's knob in strokes (twist, let go, grip again) until it reaches the end, and the knob turns as far as the real one. Off = one quick twist. Off by default. |
+| | Release Hand From Ring Key (Double Tap) | Double tap it to take the hand off the zoom ring now instead of waiting for Let Go After No Zoom. Default Left Alt; None = off. |
 | | Ignore Mode Key When Nothing Changes | On = the mode key does nothing on one-mode sights. |
 | | Mouse Wheel Zoom Only While Aiming | On = the mouse wheel changes magnification only while you aim down sights; from the hip the hand stays put. Handy if another mod uses the wheel too, such as [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul)'s Alt + mouse wheel. Off by default. |
 | | Zoom / Mode Key Only While Aiming | On = the zoom / mode key works only while you aim down sights. Off by default. |
@@ -87,13 +88,14 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 | | Thermal / Night Vision Screen When Not Aiming | On = screen scopes keep their picture when you are not aiming. Off = vanilla. On by default. |
 | | Thermal / Night Vision Screen FPS When Not Aiming | 10 to 90, default 30: how often that picture is redrawn while not aiming. Lower = more frame rate saved. Aiming is never limited. |
 | 2. Timing | Reach / Return Time | How fast the hand goes to the scope and back. Default 0.5 s. |
-| | Hold After Zoom | How long the hand stays on the knob after the last scroll. Default 0.45 s. |
+| | Let Go After No Zoom | Seconds without zooming before the hand lets go of the zoom ring. Default 3 s, 0.2 to 10. |
 | | Switch Time | How long one lever throw, button press or magnifier flip takes. |
-| | Regrip Time | How long a regrip on the zoom knob takes. Default 0.4 s. |
-| | Fast Twist Time | How long the mode key's quick twist on a variable scope takes (with Turn In Strokes: each stroke). |
+| | Regrip Time | How long a regrip on the zoom ring takes (Hardcore Mode). Default 0.4 s. |
+| | Fast Twist Time | How long the mode key's quick twist on a variable scope takes (Hardcore Mode: each stroke). |
 | | Lens Cover Speed | How fast the finger flicks a lens cover open or shut (Aimpoint CS). The hand's trip there and back is not affected. |
 | 3. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | Short Stock: Lower To Change Zoom | On = lower the gun to change zoom in Short Stock. Off = no zoom change in Short Stock while not aiming. |
 | 4. Gun Shake | Shake When Hand Moves (Mouse Wheel) / Shake When Hand Presses (Mode Key) / Shake Strength | Turn the jolts on or off and set how strong they are. |
+| 5. Hardcore Immersion | Hardcore Mode | Off = the hand turns the zoom ring's whole range in one wrist turn. On = the ring turns as far as the real one: the hand regrips with the mouse wheel and the zoom key turns it stroke by stroke. Off by default. |
 
 ## Supported scopes
 
