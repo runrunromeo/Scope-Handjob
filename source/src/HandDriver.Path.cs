@@ -62,6 +62,43 @@ namespace ScopeHandjob
             return via;
         }
 
+        // Max Hand Height (0.9.51, a player report 2026-12-02: after flipping the HHS-1 magnifier the hand went home "quite
+        // high above the gun"). Highest heights this move, for the log: as driven, and as it would have been.
+        private static float heightMax, heightWouldBe, heightPart;
+        private static bool heightSeen;
+
+        /// <summary>
+        /// On the way to the part and back (Reach / Return), the hand target never goes higher above the barrel line than
+        /// Max Hand Height, but never below the spot it is going to / coming from (this frame's posed or turned spot) +
+        /// the margin over the part, so it still lands on the part. Straight down along the gun's up; holding / pressing is not touched.
+        /// </summary>
+        private static Vector3 CapHandHeight(Player p, Vector3 pos, Vector3 partPos)
+        {
+            if ((phase != Phase.Reach && phase != Phase.Return) || controller == null || plan == null || plan.Anchor == null) return pos;
+            if (!GunFrame(p, out Vector3 origin, out Vector3 up, out _)) return pos;
+            float h = Vector3.Dot(pos - origin, up);
+            float part = Vector3.Dot(partPos - origin, up);
+            float cap = Settings.MaxHandHeight;
+            float limit = cap > 0.0005f ? Mathf.Max(cap, part + Mathf.Max(0f, Settings.MaxHandHeightMargin)) : float.MaxValue;
+            float driven = Mathf.Min(h, limit);
+            if (!heightSeen || h > heightWouldBe) heightWouldBe = h;
+            if (!heightSeen || driven > heightMax) heightMax = driven;
+            if (!heightSeen || part > heightPart) heightPart = part;
+            heightSeen = true;
+            return h > limit ? pos - up * (h - limit) : pos;
+        }
+
+        /// <summary>Stop: Debug Log line with how high the hand went this move.</summary>
+        private static void ReportHandHeight()
+        {
+            if (!heightSeen) return;
+            heightSeen = false;
+            float cap = Settings.MaxHandHeight;
+            Log($"this move: the hand went at most {heightMax * 1000f:0} mm above the barrel line " +
+                $"(without the limit {heightWouldBe * 1000f:0} mm; on the part {heightPart * 1000f:0} mm; " +
+                (cap > 0.0005f ? $"Max Hand Height {cap * 1000f:0} mm, margin {Settings.MaxHandHeightMargin * 1000f:0} mm)" : "no Max Hand Height)"));
+        }
+
         /// <summary>The gun's bore line (a point on it), its up (bore -> scope) and the hand's side, this frame.</summary>
         private static bool GunFrame(Player p, out Vector3 origin, out Vector3 up, out Vector3 outward)
         {
@@ -82,8 +119,10 @@ namespace ScopeHandjob
             if (up.sqrMagnitude < 1e-6f || Vector3.Dot(up, view.up) < -0.2f * up.magnitude) up = Vector3.ProjectOnPlane(view.up, forward);
             if (up.sqrMagnitude < 1e-6f) return false;
             up.Normalize();
+            // Cross(forward, up) is the gun's left for any world vectors (Unity's handedness). No camera test: with the head
+            // turned far to one side (free look) the camera's right runs along the gun and the test was a coin toss
+            // (2026-11-29).
             Vector3 left = Vector3.Cross(forward, up).normalized;
-            if (Vector3.Dot(left, view.right) > 0f) left = -left;
             outward = side == HandSide.Left ? left : -left; // this hand's side of the gun
             return true;
         }

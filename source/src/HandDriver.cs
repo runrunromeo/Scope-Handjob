@@ -598,6 +598,7 @@ namespace ScopeHandjob
             bonePosition = e < 0.5f
                 ? RoundTheGun(p, basePos, via, Ease(e / 0.5f)) // grip <-> in-between point: round the gun's side
                 : Vector3.Lerp(via, endPos, Ease((e - 0.5f) / 0.5f));
+            bonePosition = CapHandHeight(p, bonePosition, endPos); // Max Hand Height, on the way there / back only
             boneRotation = Quaternion.Slerp(baseRot, endRot, Ease(Mathf.Min(1f, e * 1.4f)));
 
             if (side == HandSide.Left)
@@ -739,13 +740,52 @@ namespace ScopeHandjob
         /// (knob: the posed twist) while going home and while reaching.</summary>
         private static float Unwound(float now)
         {
-            if (target.Kind == PartKind.Knob) return Mathf.Lerp(now, 0f, unwind); // knob: the posed twist
+            // Knob: the reach comes in by way of the posed twist; going home it does NOT turn back (user 2026-12-05: ring-zoom
+            // scopes are left out of Turn Back Before Going Home), nor when reaching again after letting go.
+            if (target.Kind == PartKind.Knob) return unwindArmed ? now : Mathf.Lerp(now, 0f, unwind);
             if (captureUnwind)
             {
                 unwindAngle = now; // first frame on the part: where the hand arrived
                 captureUnwind = false;
             }
+            // A flip magnifier: following its flip back sent the hand up over the top of the scope on the way home after
+            // flipping it aside (a player report, 2026-12-02). Now it turns back only when where it arrived is LOWER than
+            // where it let go (flipping it back in line: home by way of the side); else it leaves from where it let go and
+            // Go Round The Gun keeps it clear of the gun.
+            if (target.Kind == PartKind.Magnifier)
+            {
+                if (phase != Phase.Return)
+                {
+                    flipHomeDecided = false;
+                    return Mathf.Lerp(now, unwindAngle, unwind);
+                }
+                if (!flipHomeDecided)
+                {
+                    flipHomeDecided = true;
+                    flipTurnBack = Settings.MagnifierTurnBack || FlipArrivalLower(now);
+                }
+                if (!flipTurnBack) return now;
+            }
             return Mathf.Lerp(now, unwindAngle, unwind);
+        }
+
+        private static bool flipHomeDecided, flipTurnBack;
+
+        /// <summary>Is the hand's spot where it arrived on the flip part lower (off the barrel, the gun's up) than where it
+        /// let go (flip value now)? Then going home by way of it is the low way.</summary>
+        private static bool FlipArrivalLower(float now)
+        {
+            if (plan?.Flip == null || plan.Anchor == null || Mathf.Abs(now - unwindAngle) < 0.01f) return true;
+            Vector3 here = plan.Anchor.TransformPoint(plan.RootPos), there = here;
+            Quaternion r1 = plan.Anchor.rotation * plan.RootRot, r2 = r1;
+            plan.Flip.Pose(ref here, ref r1, now);
+            plan.Flip.Pose(ref there, ref r2, unwindAngle);
+            Vector3 up = player != null && GunFrame(player, out _, out Vector3 gunUp, out _) ? gunUp : Vector3.up;
+            float rise = Vector3.Dot(there - here, up);
+            bool lower = rise < -0.005f;
+            Log($"flip part: going home {(lower ? "by way of where the hand arrived" : "from where it let go")} " +
+                $"(arrival {rise * 100f:+0.0;-0.0} cm {(rise >= 0f ? "higher" : "lower")})");
+            return lower;
         }
 
         private static void Arrive()
@@ -1033,6 +1073,7 @@ namespace ScopeHandjob
             borrowedHand = null;
             rig?.ReleaseFingers();
             ResetGrip();
+            ReportHandHeight();
             ResetStrokes();
             ResetShake();
             ClearQueuedPresses();

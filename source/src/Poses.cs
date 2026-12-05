@@ -276,8 +276,9 @@ namespace ScopeHandjob
             }
             if (up.sqrMagnitude < 1e-6f || Vector3.Dot(up, view.up) < -0.2f * up.magnitude) up = Vector3.ProjectOnPlane(view.up, axis);
             up.Normalize();
+            // Cross(axis, up) is the gun's left (axis points to the muzzle, up away from the barrel), whatever the camera
+            // does: no camera test, which turned into a coin toss with the head turned far to one side (free look).
             Vector3 left = Vector3.Cross(axis, up).normalized;
-            if (Vector3.Dot(left, view.right) > 0f) left = -left;
             Vector3 sideDir = side == HandSide.Left ? left : -left;
 
             var frame = new PoseFrame

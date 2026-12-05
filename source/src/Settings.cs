@@ -68,8 +68,13 @@ namespace ScopeHandjob
         internal const float ButtonPressMm = 5f;
         // The hand's way to the scope and back (the dev build's "3. Motion" values, tuned in game 2026-11-28).
         internal const bool TurnBack = true;   // turns back to where it arrived before going home
+        internal const bool MagnifierTurnBack = false; // a flip magnifier: only when that way is lower (0.9.50)
         internal const bool RoundGun = true;   // goes round the gun's side
         internal const float RoundSide = 0.15f, RoundDrop = 0.03f;
+        // Max hand height above the barrel line on the way there / back (metres; 0 = off). 1 mm with a 5 mm margin =
+        // the hand stays as low as the part allows (tuned in game 2026-12-05).
+        internal const float MaxHandHeight = 0.001f;
+        internal const float MaxHandHeightMargin = 0.005f; // never lower than the hand's spot on the part + this
 
         // A pose's values in order (see the dev build's pose sliders); a pose saved with fewer values gets these.
         private static readonly float[] PoseDefaults =
@@ -183,7 +188,7 @@ namespace ScopeHandjob
                 new ConfigDescription("Seconds for the hand to travel to the scope.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(10)));
             ReturnTime = config.Bind(timing, "Return Time", DefReturn,
                 new ConfigDescription("Seconds for the hand to travel back to its normal place.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(9)));
-            LetGoAfterNoZoom = config.Bind(timing, "Let Go After No Zoom", 3f,
+            LetGoAfterNoZoom = config.Bind(timing, "Let Go After No Zoom", 1f, // default 1 s (user 2026-12-04; was 3)
                 new ConfigDescription("Variable scopes: seconds without zooming (no scroll, no zoom key) before the hand lets go of the zoom ring " +
                                       "and goes back. It also lets go when you stop aiming (if it aimed meanwhile), when you fire, and with the " +
                                       "Release Hand From Ring Key. A zoom-key twist alone, and Stance Overhaul's Short Stock, let go right away.",
