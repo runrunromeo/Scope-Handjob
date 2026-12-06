@@ -39,7 +39,7 @@ A BepInEx client mod for **SPT 4.1.6**.
 
 ## What it does
 
-- **Mouse wheel zoom** on variable scopes: the hand takes hold of the zoom ring and turns its whole range in one wrist turn, so there is no letting go while you scroll. It lets go after a few seconds without zooming (**Let Go After No Zoom**), when you stop aiming, when you fire, or when you double tap the **Release Hand From Ring Key**. With **Hardcore Mode** on, the ring turns as far as the real one: the hand lets go at the end of its wrist turn and grips again (during a pause, and faster while you keep scrolling).
+- **Mouse wheel zoom** on variable scopes: the hand takes hold of the zoom ring and turns its whole range in one wrist turn, so there is no letting go while you scroll. It lets go a moment after you stop zooming (**Let Go After No Zoom**), when you stop aiming, when you fire, or when you double tap the **Release Hand From Ring Key**. With **Hardcore Mode** on, the ring turns as far as the real one: the hand lets go at the end of its wrist turn and grips again (during a pause, and faster while you keep scrolling).
 - **Zoom / mode key** :
   - Variable scopes: one quick twist from lowest to highest magnification, or back. With **Hardcore Mode** on, the hand turns the ring stroke by stroke, only quickly and by itself.
   - Lever scopes (ELCAN Specter DR, Valday PS-320): the hand throws the lever, and the picture through the scope goes dark for a moment mid-throw.
@@ -48,14 +48,16 @@ A BepInEx client mod for **SPT 4.1.6**.
   - Sights with buttons (thermals, red dots, reticle or palette changes): the hand presses the button, or turns the knob on SUSAT, MARS and Tasco ProPoint.
 - **Thermal / night vision screens** keep their picture when you are not aiming, like a real powered sight (can be turned off, with its own frame rate limit).
 - **Waits for the hand:** the change happens when the hand gets there, not before.
-- **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and on the way back it first turns back from the knob twist, lever throw or magnifier flip.
+- **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and stays as close to the gun as the scope allows, never swinging high over the top. On the way back it first turns back from a lever throw; on a zoom ring it lets go where it is.
 - **The left hand waits its turn:** while you reload, check the magazine, chamber or fire mode, or open a door, a zoom change waits until the hand is free (it is dropped after 2 seconds, never done without the hand). Other mods that use the same shared left-hand queue take turns with it.
 - **Reload, checks and doors wait for the hand:** while the hand is on the scope, a reload, a magazine or chamber check, a door, a switch or looting first sends the hand back to the handguard at your Return Time, then the action starts.
+- **Mounted guns:** mounted lying down (bipod) or standing (on a table, a wall...), the hand works the scope too. Mounting lying down turns your body around your eye, not your hips, so your upper body stays behind the gun, and the left shoulder and elbow move so the arm bends naturally on its way to the scope.
+- **Obstacles in front of the gun** (**Gun Against Wall Blocks Sight Use**, on by default): when something pushes your gun back and you can still aim, everything works as usual. Too close to aim, zoom, the mode key and buttons do nothing; with [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) the gun goes to Patrol stance first, the change happens, then your stance comes back once the hand lets go or there is room again (in Short Stock: nothing). If the hand is already on the scope, it stays there in Patrol stance; without [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) it goes back to the handguard. Pushed all the way against your body: nothing, and the hand lets go. A short notice tells you why, in your game language.
 - **Fast presses:** the mode key counts at most 4 presses a second. Every press that counts gets its own hand movement.
 - **Sights with nothing to switch:** pressing the mode key on a sight with only one mode does nothing at all, with no press animation and no gun wobble.
 - **Canted sights** (on a 45° mount): while you aim through the canted sight, the mode key works on the canted sight only. While you are not aiming, it works on the main scope.
 - **Gun shake:** the gun gives a small jolt when the hand leaves the handguard, works the scope, and comes back.
-- **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
+- **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. Too close to an obstacle to aim, the gun goes to Patrol stance for the change (see above). [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
 - **Fika:** teammates see your scope change when your hand makes it, not at the key press.
 - **[PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler):** while [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler) is installed and switched on, this mod stands aside and the game changes zoom the vanilla way.
 
@@ -84,11 +86,12 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 | | Ignore Mode Key When Nothing Changes | On = the mode key does nothing on one-mode sights. |
 | | Mouse Wheel Zoom Only While Aiming | On = the mouse wheel changes magnification only while you aim down sights; from the hip the hand stays put. Handy if another mod uses the wheel too, such as [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul)'s Alt + mouse wheel. Off by default. |
 | | Zoom / Mode Key Only While Aiming | On = the zoom / mode key works only while you aim down sights. Off by default. |
+| | Gun Against Wall Blocks Sight Use | On = an obstacle that pushes your gun back too far to aim stops scope / sight use (with [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul): Patrol stance first), and the gun against your body stops it always. Off = no limit. On by default. |
 | | Lever Scope Picture: Darken / Blur | How dark and blurry the picture through a lever scope gets mid-throw. 0 = off. |
 | | Thermal / Night Vision Screen When Not Aiming | On = screen scopes keep their picture when you are not aiming. Off = vanilla. On by default. |
 | | Thermal / Night Vision Screen FPS When Not Aiming | 10 to 90, default 30: how often that picture is redrawn while not aiming. Lower = more frame rate saved. Aiming is never limited. |
 | 2. Timing | Reach / Return Time | How fast the hand goes to the scope and back. Default 0.5 s. |
-| | Let Go After No Zoom | Seconds without zooming before the hand lets go of the zoom ring. Default 3 s, 0.2 to 10. |
+| | Let Go After No Zoom | Seconds without zooming before the hand lets go of the zoom ring (also in the Patrol stance for an obstacle). Default 1 s (3 s before 1.3.1), 0.2 to 10. |
 | | Switch Time | How long one lever throw, button press or magnifier flip takes. |
 | | Regrip Time | How long a regrip on the zoom ring takes (Hardcore Mode). Default 0.4 s. |
 | | Fast Twist Time | How long the mode key's quick twist on a variable scope takes (Hardcore Mode: each stroke). |
@@ -120,6 +123,7 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 - Incompatible with [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler).
 - Fingers might still clip through guns / scopes.
 - With Fika, teammates do not see your hand move; they only see the scope change.
+- With [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), in the Patrol stance for an obstacle, "room again" is measured along the gun's line as it was when Patrol stance began. Leaning or changing height meanwhile is not followed, so the stance may come back a little early or late.
 - [Epic](https://github.com/EpicRangeTime/EpicRangeTime-Weapons)'s ROMEO9t switches red / green with the change-sight key (it is two sights), so it gets no hand.
 
 ## Reporting a problem
