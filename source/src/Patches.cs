@@ -38,6 +38,10 @@ namespace ScopeHandjob
             MethodBase ikProcess = AccessTools.Method(typeof(Player), "IkProcess", new[] { typeof(float) });
             if (ikProcess == null) throw new MissingMethodException("game method not found for IkProcessPrefix");
             harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPrefix)) { priority = Priority.Last });
+            // Mounting lying down turns the body about the eye, not the hips (optional: a missing method only loses it).
+            MethodBase mountSetData = AccessTools.Method(typeof(EFT.WeaponMounting.PlayerMountingPointData), "SetData");
+            if (mountSetData != null) harmony.Patch(mountSetData, prefix: new HarmonyMethod(typeof(Patches), nameof(MountSetDataPrefix)));
+            else Plugin.Log.LogWarning(Plugin.LogTag + " PlayerMountingPointData.SetData not found, the body turns the game's way when mounting");
             // Reload / magazine check / chamber check wait while the hand is out (1.3.0; doors etc.: InstallInteractionHolds).
             MethodBase translate = AccessTools.Method(typeof(GamePlayerOwner), "TranslateCommand", new[] { typeof(EFT.InputSystem.ECommand) });
             if (translate != null) harmony.Patch(translate, prefix: new HarmonyMethod(typeof(Patches), nameof(TranslateCommandPrefix)));
@@ -248,6 +252,7 @@ namespace ScopeHandjob
             try
             {
                 HandDriver.AfterAdjustElbows(__instance);
+                HandDriver.ElbowDownForEye(__instance); // mounted, shoulder near the eye: the elbow goes down
             }
             catch (Exception error)
             {
@@ -259,6 +264,13 @@ namespace ScopeHandjob
         private static void IkProcessPrefix(Player __instance, float distance2Camera)
         {
             HandDriver.BeforeIk(__instance, distance2Camera);
+        }
+
+        private static void MountSetDataPrefix(EFT.WeaponMounting.PlayerMountingPointData __instance, ref UnityEngine.Vector3 playerTargetPos,
+            UnityEngine.Quaternion targetBodyRotation)
+        {
+            try { HandDriver.BeforeMountSetData(__instance, ref playerTargetPos, targetBodyRotation); }
+            catch (Exception error) { Plugin.Log.LogWarning(Plugin.LogTag + " mount turn about the eye failed: " + error.Message); }
         }
     }
 }

@@ -36,6 +36,112 @@ namespace ScopeHandjob
         private static readonly AccessTools.FieldRef<Player.FirearmController, EFT.Firearms> FirearmsOf =
             AccessTools.FieldRefAccess<Player.FirearmController, EFT.Firearms>("Firearms");
 
+        internal static Player HandsOwnerOf(Player.ItemHandsController hands) => hands != null ? HandsOwner(hands) : null;
+
+        private enum WallGate { Go, Refuse, Wait }
+        private static bool wallRetry; // the change is coming back after Patrol stance: still unable to aim = refused
+
+        /// <summary>
+        /// Gun pushed back by a wall (F12 Gun Against Wall Blocks Sight Use; see WallGuard): Go, Refuse, or Wait (Stance
+        /// Overhaul's Patrol stance is coming in; replay then brings the change back, through this check again).
+        /// The hand already out (not Idle): only "against the body" refuses.
+        /// </summary>
+        private static float wallLogAt = -10f;
+        private static WallGuard.State wallLogState;
+
+        /// <summary>A refusal line at most once a second for the same state (a scroll sends many ticks).</summary>
+        private static void WallLog(WallGuard.State state, string text)
+        {
+            if (state == wallLogState && Time.time - wallLogAt < 1f) return;
+            wallLogState = state;
+            wallLogAt = Time.time;
+            Log(text);
+        }
+
+        private static WallGate GateWall(Player.FirearmController fc, Action replay)
+        {
+            if (!Settings.WallBlocksSights.Value || fc == null) return WallGate.Go;
+            WallGuard.State state = WallGuard.Check(fc, out string detail);
+            if (state == WallGuard.State.Clear)
+            {
+                wallRetry = false;
+                return WallGate.Go;
+            }
+            if (state == WallGuard.State.AgainstBody)
+            {
+                wallRetry = false;
+                WallLog(state, "gun against the body (wall): scope / sight use refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            if (phase != Phase.Idle)
+            {
+                // The hand already out (user 2026-12-06): Patrol stance holds it there (Stance Overhaul), or WallSendsHome
+                // takes it back to the handguard and nothing more goes through.
+                if (StanceSupport.WallHolding || (StanceSupport.CanPatrol && !StanceSupport.InShortStock(fc))) return WallGate.Go;
+                WallLog(state, "gun too close to the wall to aim, hand going back: scope / sight use refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            if (wallRetry)
+            {
+                wallRetry = false;
+                WallLog(state, "gun still too close to the wall to aim after Patrol stance: refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            if (!StanceSupport.CanPatrol)
+            {
+                WallLog(state, "gun too close to the wall to aim: scope / sight use refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            if (StanceSupport.InShortStock(fc))
+            {
+                WallLog(state, "gun too close to the wall to aim, already in Short Stock: refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            Log("gun too close to the wall to aim: Patrol stance first" + detail);
+            StanceSupport.BeginPatrol(fc, () =>
+            {
+                wallRetry = true;
+                replay();
+            });
+            return WallGate.Wait;
+        }
+
+        /// <summary>
+        /// ShouldStop, the hand out (user 2026-12-06): the gun pushed back by a wall so far it cannot aim. Without Stance
+        /// Overhaul (or in Short Stock), or the gun against the body: the hand goes straight back to the handguard (and
+        /// GateWall refuses scope use). With Stance Overhaul: the hand stays, Patrol stance comes in, and the stance from
+        /// before comes back once the hand has let go or there is room again (StanceSupport.Tick).
+        /// </summary>
+        private static bool WallSendsHome(Player p)
+        {
+            if (!Settings.WallBlocksSights.Value || controller == null || phase == Phase.Return) return false;
+            if (StanceSupport.WallHolding)
+            {
+                // User 2026-12-06: held in Patrol, the room shrinks until the gun would be against the body: the hand lets
+                // go and the stance from before comes back, so the game's own against-the-body pose plays.
+                if (!WallGuard.AgainstBodyByEye(p, controller, out float depth)) return false;
+                Log($"in Patrol for the wall, the gun would now be against the body (Patrol measure {depth * 1000f:0} mm): " +
+                    "the hand goes back, the stance from before comes back");
+                StanceSupport.EndWallNow();
+                Notices.WallRefused();
+                return true;
+            }
+            WallGuard.State state = WallGuard.Check(controller, out string detail);
+            if (state == WallGuard.State.Clear) return false;
+            if (state == WallGuard.State.NoAds && StanceSupport.CanPatrol && !StanceSupport.InShortStock(controller))
+            {
+                WallGuard.RoomAgain(p, controller, out float estimate);
+                Log($"gun pushed too far to aim with the hand on the scope: Patrol stance until the hand lets go or there is room " +
+                    $"again{detail}; Patrol measure {estimate * 1000f:0} mm");
+                StanceSupport.BeginPatrol(controller, null);
+                return false;
+            }
+            Log((state == WallGuard.State.AgainstBody ? "gun against the body (wall)" : "gun too close to the wall to aim") +
+                ": the hand goes back to the handguard" + detail);
+            Notices.WallRefused();
+            return true;
+        }
+
         /// <summary>True while this mod replays a held mode change, so the patch lets it through.</summary>
         internal static bool Replaying;
 
@@ -197,6 +303,17 @@ namespace ScopeHandjob
                 if (handOff && KnobAtEnd(handler, raw)) return raw;
             }
             if (StanceSupport.Lowering) return 0f; // stance animation playing: input ignored, not kept
+            // Gun pushed back by a wall: refused, or Patrol stance first (Stance Overhaul).
+            if (!Mathf.Approximately(raw, 0f) && TryGetMainController(out _, out Player.FirearmController wallGun))
+            {
+                float amount = raw;
+                WallGate gate = GateWall(wallGun, () =>
+                {
+                    replayHandler = handler;
+                    replayZoom = amount;
+                });
+                if (gate != WallGate.Go) return 0f;
+            }
             if (!Mathf.Approximately(raw, 0f) && phase == Phase.Idle && TryGetMainController(out _, out Player.FirearmController shortStockGun) &&
                 StanceSupport.InShortStockHip(shortStockGun))
             {
@@ -311,6 +428,13 @@ namespace ScopeHandjob
 
             // Stance Overhaul Short Stock (not aiming): lower the gun first, then the mode change goes through again.
             if (StanceSupport.Lowering) return false; // stance animation playing: ignored, not kept
+            // Gun pushed back by a wall: refused, or Patrol stance first (Stance Overhaul), then through this prefix again.
+            ScopeState[] wallCopy = (ScopeState[])states.Clone();
+            if (GateWall(fc, () =>
+                {
+                    Player owner = HandsOwner(fc);
+                    if (owner != null && ReferenceEquals(owner.HandsController, fc)) OwnSetScopeMode(fc, wallCopy);
+                }) != WallGate.Go) return false;
             if (phase == Phase.Idle && StanceSupport.InShortStockHip(fc) && ChangesAnyZoom(fc, states))
             {
                 // Toggle off: no magnification change in Short Stock; a palette / reticle change goes through without the hand.
@@ -607,7 +731,297 @@ namespace ScopeHandjob
                 LeftTarget(p) = rig.IkTarget;
                 ThirdIkWeight(p).Value = 1f; // the path above already starts at the normal grip
                 wroteTarget = true; // from now on any other target put there means the game took the hand (door...)
+                LiftMountedLeftIk(p, e);
             }
+        }
+
+        private static bool mountLiftLogged; // Debug Log: once per move
+
+        /// <summary>
+        /// Gun mounted lying down (bipod, prone): the mounting animation holds the left hand itself and the game's left-hand IK
+        /// weight drops to 0, and Player.IkProcess then skips that hand, our target too (user 2026-12-05: no hand when
+        /// prone on a bipod; standing at a table was fine). While mounted, the weight is lifted to the move's own: the hand
+        /// blends from where the animation holds it, is all ours from the in-between point to the part and back, and gives
+        /// the hand back to the animation as it gets home. Runs before IkProcess reads the weight (VisualPass sets it first).
+        /// </summary>
+        private static void LiftMountedLeftIk(Player p, float e)
+        {
+            if (p.MovementContext == null || !p.MovementContext.IsInMountedState) return;
+            LimbIK[] limbs = Limbs(p);
+            if (limbs == null || limbs.Length == 0 || limbs[0] == null) return;
+            IKSolverLimb solver = limbs[0].solver;
+            MeasureMountedReach(solver);
+            float want = Ease(e / 0.5f);
+            mountProne = p.IsInPronePose;
+            LeanShoulder(solver, want);
+            if (!mountProne && Camera.main != null)
+            {
+                // 0.9.66 (user): mounted standing has its own elbow sideways (Standing: Elbow Sideways), the whole move.
+                eyeGuardWeight = want;
+                eyeGuardEye = Camera.main.transform;
+            }
+            // The fingers too: they are posed through EFT's HandPoser (HandRig), whose weight VisualPass sets from the same
+            // _firstPersonLeftHand (0 lying down), so the hand got there with the animation's finger shape (0.9.55).
+            HandPoser poser = rig != null ? rig.Poser : null;
+            bool liftHand = solver.IKPositionWeight < want, liftFingers = poser != null && poser.weight < want;
+            if (!liftHand && !liftFingers) return;
+            if (!mountLiftLogged)
+            {
+                mountLiftLogged = true;
+                Log($"gun mounted{(p.IsInPronePose ? " lying down" : "")}: the game's left-hand IK weight is {solver.IKPositionWeight:0.00}, " +
+                    $"finger pose weight {(poser != null ? poser.weight.ToString("0.00") : "-")}, lifted to follow the hand");
+            }
+            if (liftHand)
+            {
+                solver.IKPositionWeight = want;
+                solver.IKRotationWeight = want;
+            }
+            if (liftFingers) poser.weight = want;
+        }
+
+        // Mounted reach (Debug Log, user 2026-12-05: prone-mounted, view far up-right, the arm looks too straight). Per
+        // move: the farthest shoulder -> hand target, overall and while on the part, against the arm's length.
+        private static float reachMax, reachOnPart, armLength;
+        private static bool reachSeen;
+
+        /// <summary>Upper arm root (shoulder) to this frame's hand target, and the arm's full length (both bones).</summary>
+        private static void MeasureMountedReach(IKSolverLimb solver)
+        {
+            if (solver.bone1 == null || solver.bone2 == null || solver.bone3 == null ||
+                solver.bone1.transform == null || solver.bone2.transform == null || solver.bone3.transform == null) return;
+            Vector3 shoulder = solver.bone1.transform.position, elbow = solver.bone2.transform.position, wrist = solver.bone3.transform.position;
+            float length = Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist);
+            if (length < 0.05f) return;
+            float d = Vector3.Distance(shoulder, bonePosition);
+            if (!reachSeen || d > reachMax) reachMax = d;
+            if ((phase == Phase.Hold || phase == Phase.Act) && (!reachSeen || d > reachOnPart)) reachOnPart = d;
+            armLength = length;
+            reachSeen = true;
+        }
+
+        /// <summary>Stop: Debug Log line with how far the arm had to reach this move (mounted only).</summary>
+        private static void ReportMountedReach()
+        {
+            UndoLean();
+            if (!reachSeen) { EyeReport(); return; } // drop a stale eye measurement too
+            reachSeen = false;
+            Log($"mounted reach: shoulder to hand at most {reachMax * 1000f:0} mm ({Bend(reachMax)}), on the part {reachOnPart * 1000f:0} mm " +
+                $"({Bend(reachOnPart)}); arm {armLength * 1000f:0} mm; shoulder leaned forward at most {leanDone * 1000f:0} mm, " +
+                $"moved away from the eye at most {leanAwayDone * 1000f:0} mm" + (leanBone != null ? $" ({leanBone.name})" : "") +
+                (leanReachAfter > 0f ? $", after that on the part {leanReachAfter * 1000f:0} mm ({Bend(leanReachAfter)})" : "") +
+                (elbowDownNote != null ? ", " + elbowDownNote : "") + EyeReport());
+            elbowDownNote = null;
+            reachOnPart = 0f;
+            leanDone = 0f;
+            leanAwayDone = 0f;
+            leanReachAfter = 0f;
+        }
+
+        // Body vs view while mounted (user 2026-12-05: mounting while the mouse moves right leaves the eye by the left
+        // shoulder; moving left is fine). Yaws in degrees, "+" = turned right of the body.
+        private static float Yaw(Quaternion q) => q.eulerAngles.y;
+        private static float YawDiff(float from, float to) => Mathf.DeltaAngle(from, to);
+
+        /// <summary>A world offset told in the body's frame: right / left, forward / back, up / down, millimetres.</summary>
+        private static string Offset(Quaternion body, Vector3 world)
+        {
+            Vector3 v = Quaternion.Inverse(body) * world * 1000f;
+            return $"{(v.x < 0 ? "left" : "right")} {Mathf.Abs(v.x):0} / {(v.z < 0 ? "back" : "forward")} {Mathf.Abs(v.z):0} / " +
+                $"{(v.y < 0 ? "down" : "up")} {Mathf.Abs(v.y):0} mm";
+        }
+
+        /// <summary>
+        /// PlayerMountingPointData.SetData prefix: turn the body about the eye when mounting lying down. Log 2026-12-06:
+        /// lying down the game does not move the body at all when mounting, it only turns it to the view (+25 deg after a
+        /// right turn), about the body's own root by the hips, so the chest sweeps sideways under the gun-held eye: the
+        /// left shoulder ended 55-134 mm RIGHT of the eye after +25/+26 turns, 97-237 mm left after 0/-5, and the reaching
+        /// left arm showed its inside. Turned about the eye instead, the upper body stays where it was behind the gun and
+        /// the legs swing (as a person lying behind a bipod does); the game does move the body to the changed target.
+        /// Public release: always on (user 2026-12-06); dev build: F12 Turn Body Around The Eye.
+        /// </summary>
+        internal static void BeforeMountSetData(EFT.WeaponMounting.PlayerMountingPointData data, ref Vector3 playerTargetPos, Quaternion targetBodyRotation)
+        {
+            if (!Settings.TurnAroundEye) return;
+            Player main = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance.MainPlayer : null;
+            MovementContext mc = main != null ? main.MovementContext : null;
+            Camera cam = Camera.main;
+            if (mc == null || cam == null || mc.PlayerMountingPointData != data || !main.IsInPronePose) return;
+            float turn = YawDiff(Yaw(mc.TransformRotation), Yaw(targetBodyRotation));
+            if (Mathf.Abs(turn) < 1f) return;
+            Vector3 eye = cam.transform.position, body = mc.TransformPosition;
+            Vector3 swung = eye + Quaternion.AngleAxis(turn, Vector3.up) * (body - eye);
+            Vector3 shift = new Vector3(swung.x - body.x, 0f, swung.z - body.z); // flat: the height stays the game's
+            playerTargetPos += shift;
+            Log($"mount: turning the body {turn:+0;-0} deg about the eye, not the hips: body target moved {Offset(mc.TransformRotation, shift)}");
+        }
+
+        private static string EyeReport() => "";
+
+        // Shoulder lean (user 2026-12-05): gun mounted, the body stays put while the gun swings about the mount, so with
+        // the view far up-right the zoom ring was 99% of the arm's length away and the arm looked straight (12 deg bend;
+        // straight ahead 83%, 69 deg). Moving the elbow can't bend the arm more, only the shoulder coming closer can: like a
+        // person reaching, the collarbone turns so the shoulder moves towards the hand, as far as needed to bring the hand
+        // back to LeanFrom of the arm, at most LeanMax, blended with the move. Runs only mounted, only while our hand moves.
+        private const float LeanFrom = 0.85f;    // share of the arm's length the hand may be away before the shoulder leans
+        private const float LeanMax = 0.08f;     // m, farthest the shoulder moves
+        private const float LeanMaxAngle = 35f;  // deg, the collarbone's turn
+        private static Transform leanBone;
+        private static Quaternion leanOriginal, leanSet;
+        private const float EyeClear = 0.2f;     // m, the shoulder is not brought closer to the eye than this
+        private const float EyeAwayMax = 0.14f;  // m, farthest the shoulder is pushed away from the eye
+        private const float EyeAwayMaxAngle = 55f; // deg, the collarbone's turn for that push
+        private const float EyeReach = 0.88f;    // share of the arm the hand is brought to, so the elbow bends
+        private const float EyeBehind = 0.03f;   // m, the shoulder stays at least this far behind the eye
+        private const float ElbowDownReach = 0.3f; // m, bend goal below the arm's middle while the eye guard is on
+        private static float eyeGuardWeight;     // this frame's eye guard (LeanShoulder -> ElbowDownForEye)
+        private static Transform eyeGuardEye;
+        private static bool mountProne;          // this frame: mounted lying down (else standing, e.g. on a table)
+        private const float StandShoulderDrop = 0.08f; // m, mounted standing: shoulder below the eye (the 0.9.62 value)
+        private static float ElbowSide => mountProne ? Settings.MountElbowSide : Settings.MountStandElbowSide;
+        private static bool leanActive;
+        private static float leanDone, leanAwayDone, leanReachAfter;
+
+        /// <summary>IkProcess prefix (before the arm is solved): turn the left collarbone so the shoulder meets the hand.</summary>
+        private static void LeanShoulder(IKSolverLimb solver, float weight)
+        {
+            Transform upper = solver.bone1 != null ? solver.bone1.transform : null;
+            Transform collar = upper != null ? upper.parent : null;
+            if (collar == null) return;
+            UndoLean(); // the animation normally sets the bone again each frame; if it did not, take our last turn off first
+            if (weight <= 0f || armLength <= 0.05f) return;
+            Vector3 shoulder = upper.position, toHand = bonePosition - shoulder;
+            float over = toHand.magnitude - armLength * LeanFrom;
+            Vector3 move = over > 0f ? toHand.normalized * Mathf.Min(over, LeanMax) : Vector3.zero;
+            // Eye guard (user 2026-12-05): mounted after turning right, the game sets the eye beside the left shoulder
+            // (shoulder 84-129 mm right of the eye; turned left: 424 mm left), and the forward lean then brought the
+            // shoulder up beside the eye: the inside of the arm showed. Shoulder closer than EyeClear: no forward lean, the
+            // shoulder goes down and sideways away from the eye instead; farther: the forward lean stops at EyeClear.
+            bool away = false;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                Transform eye = cam.transform;
+                float near = Vector3.Distance(shoulder, eye.position);
+                // 0.9.69 (user 2026-12-06): mounted lying down after a LEFT turn, view up-right, the arm went straight
+                // (106%, elbow high): the shoulder was 204 mm from the eye, just outside EyeClear, so the forward lean
+                // stopped at 5 mm and the elbow was left to the game. Lying down this path now always runs: shoulder down
+                // and forward (staying behind the eye), elbow down (Elbow Down slider).
+                if (near < EyeClear || mountProne)
+                {
+                    // 0.9.62 (user: push lower): view turned right, the shoulder rose to eye height (up 10-13 mm) and the
+                    // near-straight arm crossed the eye (0.9.61's 28-51 mm diagonal push was not enough). Down: until the
+                    // shoulder is EyeDrop below the eye; sideways: as before; together at most EyeAwayMax.
+                    Vector3 local = eye.InverseTransformPoint(shoulder);
+                    float down = Mathf.Max(0f, local.y + (mountProne ? Settings.MountShoulderDrop : StandShoulderDrop)), side = Mathf.Clamp(EyeClear - near, 0f, LeanMax) * 0.7f;
+                    Vector3 push = eye.TransformDirection(new Vector3(local.x >= 0f ? side : -side, -down, 0f));
+                    // 0.9.63 (user idea: the elbow rides too high): pushed down only, the hand was at 102% and the arm a
+                    // straight rod sweeping just under the eye. Also forward towards the hand until it is EyeReach of the
+                    // arm away, so the elbow can bend (and is turned down, ElbowDownForEye), but the shoulder stays
+                    // EyeBehind behind the eye.
+                    Vector3 lowered = shoulder + push, toHandLow = bonePosition - lowered;
+                    float need = toHandLow.magnitude - armLength * EyeReach;
+                    if (need > 0f)
+                    {
+                        Vector3 forward = toHandLow.normalized * need;
+                        float lo = 0f, hi = 1f; // longest share that keeps the shoulder behind the eye
+                        for (int i = 0; i < 10; i++)
+                        {
+                            float mid = (lo + hi) * 0.5f;
+                            if (eye.InverseTransformPoint(lowered + forward * mid).z <= -EyeBehind) lo = mid; else hi = mid;
+                        }
+                        push += forward * lo;
+                    }
+                    if (push.magnitude > EyeAwayMax) push = push.normalized * EyeAwayMax;
+                    move = push;
+                    away = true;
+                }
+                else if (move != Vector3.zero && Vector3.Distance(shoulder + move, eye.position) < EyeClear)
+                {
+                    float lo = 0f, hi = 1f; // longest share of the lean that keeps EyeClear
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        if (Vector3.Distance(shoulder + move * mid, eye.position) >= EyeClear) lo = mid; else hi = mid;
+                    }
+                    move *= lo;
+                }
+            }
+            if (away)
+            {
+                eyeGuardWeight = weight;
+                eyeGuardEye = cam.transform;
+            }
+            if (move.sqrMagnitude < 1e-8f) return;
+            move *= weight;
+            Vector3 pivot = collar.position;
+            Quaternion turn = Quaternion.FromToRotation(shoulder - pivot, shoulder + move - pivot);
+            turn.ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle > 180f) angle -= 360f;
+            float maxAngle = away ? EyeAwayMaxAngle : LeanMaxAngle;
+            if (Mathf.Abs(angle) > maxAngle) turn = Quaternion.AngleAxis(Mathf.Sign(angle) * maxAngle, axis);
+            leanBone = collar;
+            leanOriginal = collar.localRotation;
+            collar.rotation = turn * collar.rotation;
+            leanSet = collar.localRotation;
+            leanActive = true;
+            float moved = Vector3.Distance(upper.position, shoulder);
+            if (away) { if (moved > leanAwayDone) leanAwayDone = moved; }
+            else if (moved > leanDone) leanDone = moved;
+            // Reach left after the shoulder moved (Debug Log): pushed down, the hand may no longer get to the part.
+            if (phase == Phase.Hold || phase == Phase.Act)
+            {
+                float after = Vector3.Distance(upper.position, bonePosition);
+                if (after > leanReachAfter) leanReachAfter = after;
+            }
+        }
+
+        private static string elbowDownNote; // Debug Log: the bend modifier the arm solver used when the elbow was turned down
+
+        /// <summary>
+        /// Player.AdjustElbows postfix, after the elbow smoothing (before IkApply solves the arm): while the eye guard is
+        /// on this frame, the elbow's bend goal goes below the arm's middle (and a little to the shoulder's side away from
+        /// the eye), blended with the move, so the bent arm passes under the eye instead of sweeping across it.
+        /// </summary>
+        internal static void ElbowDownForEye(Player p)
+        {
+            float weight = eyeGuardWeight;
+            Transform eye = eyeGuardEye;
+            eyeGuardWeight = 0f;
+            if (weight <= 0f || eye == null || p != player) return;
+            if (mountProne && Settings.MountElbowDown <= 0f) return; // Elbow Down 0: the game's elbow
+            LimbIK[] limbs = Limbs(p);
+            if (limbs == null || limbs.Length == 0 || limbs[0] == null) return;
+            IKSolverLimb solver = limbs[0].solver;
+            Transform goal = solver.bendGoal;
+            if (goal == null || solver.bone1?.transform == null) return;
+            Vector3 shoulder = solver.bone1.transform.position;
+            // 0.9.64 (user: no more clipping, but the arm looked odd looking right; push the elbow left too): down and to
+            // the eye's left (the left arm's outer side), no longer to the shoulder's side (which was right, under the chin).
+            // 0.9.65: user, the elbow left clipped in every view (the upper arm then crossed under the eye from a shoulder
+            // right of it); sideways is now the dev slider Elbow Sideways (+ left, - right).
+            Vector3 down = eye.TransformDirection(new Vector3(-ElbowSide, -1f, 0f).normalized);
+            Vector3 want = (shoulder + bonePosition) * 0.5f + down * (mountProne ? Settings.MountElbowDown : ElbowDownReach);
+            goal.position = Vector3.Lerp(goal.position, want, weight);
+            if (elbowDownNote == null) elbowDownNote = $"elbow turned down ({(mountProne ? $"lying down, {Settings.MountElbowDown * 1000f:0} mm" : "standing")}, sideways " +
+                $"{ElbowSide:+0.00;-0.00;0}, shoulder below eye {(mountProne ? Settings.MountShoulderDrop : StandShoulderDrop) * 1000f:0} mm)";
+        }
+
+        /// <summary>Our collarbone turn is still on the bone (the animation did not set it again): take it off.</summary>
+        private static void UndoLean()
+        {
+            if (leanActive && leanBone != null && leanBone.localRotation == leanSet) leanBone.localRotation = leanOriginal;
+            leanActive = false;
+        }
+
+        /// <summary>Share of the arm's length and the elbow's bend an IK arm needs for distance d (0 deg = straight).</summary>
+        private static string Bend(float d)
+        {
+            float ratio = d / armLength;
+            if (ratio >= 1f) return $"{ratio * 100f:0}% of the arm: out of reach, elbow straight";
+            // Two bones of about equal length: the elbow's inner angle by the law of cosines.
+            float half = armLength * 0.5f;
+            float cos = Mathf.Clamp((2f * half * half - d * d) / (2f * half * half), -1f, 1f);
+            return $"{ratio * 100f:0}% of the arm, elbow bent about {180f - Mathf.Acos(cos) * Mathf.Rad2Deg:0} deg";
         }
 
         /// <summary>Where EFT itself would put this hand this frame (same blend as Player.IkProcess).</summary>
@@ -1074,6 +1488,7 @@ namespace ScopeHandjob
             rig?.ReleaseFingers();
             ResetGrip();
             ReportHandHeight();
+            ReportMountedReach();
             ResetStrokes();
             ResetShake();
             ClearQueuedPresses();
@@ -1146,6 +1561,7 @@ namespace ScopeHandjob
                 return true;
             }
             if (FiringOnRing()) return true; // firing: the hand goes back to the handguard (Hardcore Mode or not)
+            if (WallSendsHome(p)) return true; // gun pushed back too far by a wall (no Stance Overhaul / Short Stock / against the body)
             return p.IsSprintEnabled;
         }
 

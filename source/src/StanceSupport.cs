@@ -23,9 +23,17 @@ namespace ScopeHandjob
 
         private static bool bound, available;
         private static FieldInfo controllerField, inputHandlerField, stanceStateField, chosenField;
-        private static PropertyInfo shortStockProperty, currentTypeProperty;
+        private static PropertyInfo shortStockProperty, currentTypeProperty, patrolProperty;
         private static MethodInfo setChosen, reconcile, poseWeight;
-        private static object shortStockType;
+        private static object shortStockType, patrolType;
+
+        // Why the stance was changed: Short Stock lowered to idle, or Patrol stance for a gun pushed back by a wall
+        // (WallGuard; afterwards the stance chosen before comes back).
+        private enum Purpose { ShortStock, Wall }
+        private static Purpose purpose;
+        private static object wallChosen, wallRestore;
+        private static bool wallRoomTrusted;
+        private static float loweredAt;
 
         private static State state;
         private static float startedAt, lastActivity;
@@ -61,6 +69,8 @@ namespace ScopeHandjob
                     reconcile = input.GetMethod("Reconcile", Any, null, Type.EmptyTypes, null);
                     poseWeight = stanceState.GetMethod("GetPoseWeight", Any, null, new[] { stanceType }, null);
                     shortStockType = Enum.Parse(stanceType, "ShortStock");
+                    patrolProperty = controller.GetProperty("PatrolStance", Any); // optional: wall support only
+                    try { patrolType = Enum.Parse(stanceType, "PatrolStance"); } catch (Exception) { patrolType = null; }
                     break;
                 }
                 if (plugin == null)
@@ -109,6 +119,83 @@ namespace ScopeHandjob
             }
         }
 
+        /// <summary>Short Stock is the stance (active or coming in), aiming or not.</summary>
+        internal static bool InShortStock(Player.FirearmController fc)
+        {
+            if (fc == null || !Bind()) return false;
+            try
+            {
+                object c = Controller;
+                object type = c != null ? currentTypeProperty.GetValue(c, null) : null;
+                return type != null && type.Equals(shortStockType);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Patrol stance is in (or coming in) because of a wall: the hand may stay on the scope.</summary>
+        internal static bool WallHolding => state != State.None && purpose == Purpose.Wall;
+
+        /// <summary>A wall's Patrol stance ends now: the stance chosen before comes back (the gun against the body).</summary>
+        internal static void EndWallNow()
+        {
+            if (!WallHolding) return;
+            try
+            {
+                object handler = Handler;
+                if (handler != null && ReferenceEquals(chosenField.GetValue(handler), wallChosen))
+                {
+                    setChosen.Invoke(handler, new[] { wallRestore });
+                    reconcile.Invoke(handler, null);
+                    HandDriver.Log("wall: the stance from before is back (gun against the body)");
+                }
+            }
+            catch (Exception error)
+            {
+                Plugin.Log.LogWarning(Plugin.LogTag + " Stance Overhaul support: stance not put back: " + error.Message);
+            }
+            state = State.None;
+            replay = null;
+            owner = null;
+            wallChosen = wallRestore = null;
+        }
+
+        /// <summary>Stance Overhaul is here and has a Patrol stance (wall support).</summary>
+        internal static bool CanPatrol => Bind() && patrolProperty != null && patrolType != null && state == State.None;
+
+        /// <summary>
+        /// Gun pushed back by a wall (WallGuard): Patrol stance, where Stance Overhaul clears the push; once it is in,
+        /// then runs (the change, through the wall check again); after the change the stance chosen before comes back.
+        /// </summary>
+        internal static void BeginPatrol(Player.FirearmController fc, Action then)
+        {
+            object controller = Controller;
+            object handler = Handler;
+            object patrol = controller != null ? patrolProperty.GetValue(controller, null) : null;
+            if (handler == null || patrol == null)
+            {
+                then?.Invoke();
+                return;
+            }
+            wallRestore = chosenField.GetValue(handler);
+            wallChosen = patrol;
+            // The eye-line estimate is trusted for "room again" only if it, too, sees no room now (else it would end
+            // Patrol at once and the wall would bring it back: back and forth).
+            WallGuard.KeepLine(HandDriver.HandsOwnerOf(fc), fc); // the gun is still raised: copy the game's wall line
+            wallRoomTrusted = !WallGuard.RoomAgain(HandDriver.HandsOwnerOf(fc), fc, out float estimate);
+            if (!wallRoomTrusted) HandDriver.Log($"wall: the measure sees room ({estimate * 1000f:0} mm): Patrol ends only once the hand has let go");
+            setChosen.Invoke(handler, new[] { patrol });
+            reconcile.Invoke(handler, null);
+            purpose = Purpose.Wall;
+            state = State.Lowering;
+            startedAt = Time.time;
+            replay = then;
+            owner = fc;
+            HandDriver.Log("wall: Patrol stance before the scope / sight change");
+        }
+
         /// <summary>Lower the gun to idle; once Stance Overhaul's animation is done, replay runs (the zoom change).</summary>
         internal static void BeginLowering(Player.FirearmController fc, Action then)
         {
@@ -120,6 +207,7 @@ namespace ScopeHandjob
             }
             setChosen.Invoke(handler, new object[] { null });
             reconcile.Invoke(handler, null);
+            purpose = Purpose.ShortStock;
             state = State.Lowering;
             startedAt = Time.time;
             replay = then;
@@ -153,25 +241,50 @@ namespace ScopeHandjob
                 if (state == State.Lowering)
                 {
                     object stanceState = stanceStateField.GetValue(controller);
-                    float weight = stanceState != null ? (float)poseWeight.Invoke(stanceState, new[] { shortStockType }) : 0f;
-                    if (weight > 0.001f && Time.time - startedAt < LowerTimeout) return;
+                    if (purpose == Purpose.Wall)
+                    {
+                        // Wait for Patrol stance to be in (the wall push is cleared there).
+                        float patrolWeight = stanceState != null ? (float)poseWeight.Invoke(stanceState, new[] { patrolType }) : 1f;
+                        if (patrolWeight < 0.95f && Time.time - startedAt < LowerTimeout) return;
+                    }
+                    else
+                    {
+                        float weight = stanceState != null ? (float)poseWeight.Invoke(stanceState, new[] { shortStockType }) : 0f;
+                        if (weight > 0.001f && Time.time - startedAt < LowerTimeout) return;
+                    }
                     state = State.Lowered;
-                    lastActivity = Time.time;
+                    lastActivity = loweredAt = Time.time;
                     Action next = replay;
                     replay = null;
-                    HandDriver.Log("Short Stock: lowered, changing magnification");
+                    HandDriver.Log(purpose == Purpose.Wall ? "wall: Patrol stance in, changing the scope / sight" : "Short Stock: lowered, changing magnification");
                     next?.Invoke();
                     return;
                 }
 
                 // Lowered: the player picking a stance themself ends our job.
-                if (handler == null || chosenField.GetValue(handler) != null)
+                object chosenNow = handler != null ? chosenField.GetValue(handler) : null;
+                if (handler == null || (purpose == Purpose.Wall ? !ReferenceEquals(chosenNow, wallChosen) : chosenNow != null))
                 {
                     Cancel("player chose a stance");
                     return;
                 }
-                if (HandDriver.Busy) lastActivity = Time.time;
-                if (Time.time - lastActivity < 0.3f) return; // the hand itself lets go right after the scroll here (Busy above)
+                // Wall: room again (eye-line estimate, Patrol clears the game's own depth) ends it even with the hand still out.
+                bool room = purpose == Purpose.Wall && wallRoomTrusted && Time.time - loweredAt > 0.5f && WallGuard.RoomAgain(main, owner, out _);
+                if (purpose == Purpose.Wall && !room) WallGuard.LogPatrol(main, owner); // Debug Log timeline
+                if (HandDriver.Busy && !room) lastActivity = Time.time;
+                if (Time.time - lastActivity < 0.3f && !room) return; // the hand itself lets go right after the scroll here (Busy above)
+                if (purpose == Purpose.Wall)
+                {
+                    if (room) HandDriver.Log("wall: room again: " + WallGuard.Describe(main, owner));
+                    // The stance from before comes back (none chosen = Stance Overhaul's default).
+                    setChosen.Invoke(handler, new[] { wallRestore });
+                    reconcile.Invoke(handler, null);
+                    HandDriver.Log("wall: the stance from before is back after the scope / sight change");
+                    state = State.None;
+                    owner = null;
+                    wallChosen = wallRestore = null;
+                    return;
+                }
                 object shortStock = shortStockProperty.GetValue(controller, null);
                 if (shortStock != null)
                 {
@@ -193,10 +306,12 @@ namespace ScopeHandjob
 
         private static void Cancel(string why)
         {
-            if (why != null && state != State.None) HandDriver.Log("Short Stock: not coming back (" + why + ")");
+            if (why != null && state != State.None)
+                HandDriver.Log((purpose == Purpose.Wall ? "wall: the stance from before is not coming back (" : "Short Stock: not coming back (") + why + ")");
             state = State.None;
             replay = null;
             owner = null;
+            wallChosen = wallRestore = null;
         }
     }
 }

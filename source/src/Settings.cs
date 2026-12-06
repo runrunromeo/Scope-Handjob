@@ -40,6 +40,7 @@ namespace ScopeHandjob
         internal static ConfigEntry<bool> WaitForHand;
         internal static ConfigEntry<UnityEngine.KeyCode> ReleaseKey;
         internal static ConfigEntry<bool> WheelOnlyAiming, ModeKeyOnlyAiming;
+        internal static ConfigEntry<bool> WallBlocksSights;
         internal static ConfigEntry<float> LeverDarken, LeverBlur;
         internal static ConfigEntry<bool> ScreensAlwaysOn;
         internal static ConfigEntry<int> ScreenFps;
@@ -75,6 +76,18 @@ namespace ScopeHandjob
         // the hand stays as low as the part allows (tuned in game 2026-12-05).
         internal const float MaxHandHeight = 0.001f;
         internal const float MaxHandHeightMargin = 0.005f; // never lower than the hand's spot on the part + this
+        // Gun mounted lying down, the eye by the left shoulder: elbow goal sideways (+ = left, - = right of straight
+        // down) and how far below the eye the shoulder is pushed (metres): tuned in game 2026-12-05 (1, 150 mm).
+        // Mounted standing: its own elbow sideways, the whole move. All tuned in game 2026-12-06.
+        internal const float MountElbowSide = 1f;
+        internal const float MountShoulderDrop = 0.15f;
+        internal const float MountStandElbowSide = 1f;
+        internal const float MountElbowDown = 0.6f; // lying down: elbow goal below the arm's middle (metres)
+        internal const bool TurnAroundEye = true;   // mounting lying down turns the body about the eye (always on, user 2026-12-06)
+        // Gun pushed back by a wall (WallGuard): refused this far (metres) short of the game's stop-aiming depth, and
+        // "against the body" from this share of the game's pushed-back pose. User's choice 2026-12-06 (5 mm, 0.98).
+        internal const float WallAdsMargin = 0.005f;
+        internal const float WallAgainstBodyAt = 0.98f;
 
         // A pose's values in order (see the dev build's pose sliders); a pose saved with fewer values gets these.
         private static readonly float[] PoseDefaults =
@@ -90,6 +103,7 @@ namespace ScopeHandjob
         // Defaults: the values the hand animations were tuned with.
         private const float DefReach = 0.5f, DefReturn = 0.5f, DefSwitch = 0.165f, DefRegrip = 0.4f, DefFastTwist = 0.35f;
         private const float DefShake = 1f, DefCoverSpeed = 2.5f;
+        private const float LetGoMax = 10f; // Let Go After No Zoom up to 10 s (user 2026-12-06, 1.4.0; dev: 20 for testing)
         private const string SectionStance = "3. Stance Overhaul", SectionShake = "4. Gun Shake", SectionHardcore = "5. Hardcore Immersion";
 
         /// <summary>The mod works now: Enabled, (public release) Scope Handjob Dev is not installed and switched on too, and
@@ -165,6 +179,12 @@ namespace ScopeHandjob
             ModeKeyOnlyAiming = config.Bind(general, "Zoom / Mode Key Only While Aiming", false,
                 new ConfigDescription("On = the zoom / mode key works only while you aim down sights. Not aiming, a press does nothing " +
                                       "(no hand, no press animation). Off = as before.", null, Order(3)));
+            WallBlocksSights = config.Bind(general, "Gun Against Wall Blocks Sight Use", true,
+                new ConfigDescription("On = when a wall pushes your gun back: still able to aim = scopes / sights work as usual; " +
+                                      "too close to aim (or only flickering in and out of aim) = zoom, mode key and buttons do nothing, " +
+                                      "except with Stance Overhaul, where the gun first goes to Patrol stance, the change happens, and your " +
+                                      "stance comes back (in Short Stock: nothing); gun pushed all the way against your body = nothing, " +
+                                      "Stance Overhaul or not. Off = no limit.", null, Order(2)));
             LeverDarken = config.Bind(general, "Lever Scope Picture: Darken", 0.85f,
                 new ConfigDescription("Scopes whose lever changes magnification (Specter DR, ELCAN 1.5/6, PS-320): inside, a lens group turns " +
                                       "when the lever is thrown, so the picture through the scope goes dark mid-throw. How dark at the darkest " +
@@ -192,7 +212,7 @@ namespace ScopeHandjob
                 new ConfigDescription("Variable scopes: seconds without zooming (no scroll, no zoom key) before the hand lets go of the zoom ring " +
                                       "and goes back. It also lets go when you stop aiming (if it aimed meanwhile), when you fire, and with the " +
                                       "Release Hand From Ring Key. A zoom-key twist alone, and Stance Overhaul's Short Stock, let go right away.",
-                    new AcceptableValueRange<float>(0.2f, 10f), Order(8)));
+                    new AcceptableValueRange<float>(0.2f, LetGoMax), Order(8)));
             SwitchTime = config.Bind(timing, "Switch Time", DefSwitch,
                 new ConfigDescription("Lever / flip magnifier: seconds the hand spends moving it. The magnification changes when it is done.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(7)));
             RegripTime = config.Bind(timing, "Regrip Time", DefRegrip,

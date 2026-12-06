@@ -37,6 +37,8 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 | `src/HandRig.cs` | A copy of the hand's bones, used to pose the fingers through the game's own hand poser. |
 | `src/Hinge.cs`, `src/MeshReader.cs` | How a lever or magnifier swings, worked out from the scope's meshes. |
 | `src/GunShake.cs` | The small gun jolts. |
-| `src/StanceSupport.cs` | Optional Stance Overhaul (Realism) Short Stock support, by reflection. |
+| `src/StanceSupport.cs` | Optional Stance Overhaul (Realism) support, by reflection: Short Stock lowering, and Patrol stance when an obstacle pushes the gun back. |
+| `src/WallGuard.cs` | When an obstacle pushes the gun back: still able to aim, too close to aim, or against the body (the game's own measure). |
+| `src/Notices.cs` | The short on-screen notice, in the game's language. |
 | `src/Settings.cs` | The F12 settings. |
 | `poses.json` | The hand poses, one per scope part. They were made by hand in game with a separate posing build of the mod. |

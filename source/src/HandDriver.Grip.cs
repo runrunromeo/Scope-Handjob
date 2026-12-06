@@ -141,7 +141,9 @@ namespace ScopeHandjob
         /// <summary>How long without zoom before the hand lets go of the ring now.</summary>
         private static float LetGoAfter()
         {
-            if (StanceSupport.Lowered) return ShortStockLetGo;
+            // Short Stock lowered: let go right away. A wall's Patrol stance keeps Let Go After No Zoom (user 2026-12-06:
+            // it let go after about half a second though the setting was 10 s).
+            if (StanceSupport.Lowered && !StanceSupport.WallHolding) return ShortStockLetGo;
             if (!scrolledThisMove && !mwok) return ZoomKeyLetGo;
             return Settings.HoldSeconds;
         }
@@ -160,6 +162,8 @@ namespace ScopeHandjob
             if (gripRelease) why = "release key";
             else if (turning) { }
             else if (!releaseZoom && !NobodyBehind()) why = "someone waits for the hand";
+            // A wall broke the aim off and Patrol stance holds the hand on the scope (user 2026-12-06): not a reason to let go.
+            else if (gripAimed && !aiming && StanceSupport.WallHolding) gripAimed = false;
             else if (gripAimed && !aiming) why = "not aiming any more";
             else if (now - lastZoomInput > LetGoAfter()) why = $"no zoom for {LetGoAfter():0.##} s";
             if (why == null)
@@ -328,6 +332,7 @@ namespace ScopeHandjob
         {
             mwok = gripRelease = gripAimed = scrolledThisMove = firingLogged = false;
             wroteTarget = false;
+            mountLiftLogged = false;
             turnedThisGrip = false;
             lastZoomInput = Time.time;
         }
