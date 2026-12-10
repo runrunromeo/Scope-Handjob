@@ -56,6 +56,8 @@ A BepInEx client mod for **SPT 4.1.6**.
 - **Fast presses:** the mode key counts at most 4 presses a second. Every press that counts gets its own hand movement.
 - **Sights with nothing to switch:** pressing the mode key on a sight with only one mode does nothing at all, with no press animation and no gun wobble.
 - **Canted sights** (on a 45° mount): while you aim through the canted sight, the mode key works on the canted sight only. While you are not aiming, it works on the main scope.
+- **Hand covers the reticle:** on magnifier combos, the red dot / holo reticle does not show on top of the hand while the hand passes in front of it.
+- **[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** with the SkeetIR thermal clip-on in front of a scope, the zoom / mode key works the scope behind it, with the hand on that scope.
 - **Gun shake:** the gun gives a small jolt when the hand leaves the handguard, works the scope, and comes back.
 - **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. Too close to an obstacle to aim, the gun goes to Patrol stance for the change (see above). [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
 - **Fika:** teammates see your scope change when your hand makes it, not at the key press.
@@ -66,7 +68,7 @@ Only your own character's hand moves. Other players and bots are not changed.
 ## Requirements
 
 - SPT 4.1.6. BepInEx comes with SPT.
-- Only [WTT - ContentBackport](https://github.com/WelcomeToThursday/WTT-Backport) and its dependencies are required. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium) and [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi) are optional.
+- Only [WTT - ContentBackport](https://github.com/WelcomeToThursday/WTT-Backport) and its dependencies are required. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi) and [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain) are optional.
 
 ## Install
 
@@ -115,6 +117,8 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 **[Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium):** EOTech EXPS3-1 · Holosun HE509T X2 (black and FDE) · SIG BRAVO5 5x30 · SIG ROMEO9T (black and FDE) · Tasco ProPoint 1x42 · Trijicon RMR HD · Vortex M157 1-8x30
 
 **[ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi):** ELCAN Specter DR 1x/4x (tan) · EOTech Vudu 1-6x24 (FDE) · Schmidt & Bender PM II 1-8x24, 3-20x50 and 5-25x56 (black) · SIG TANGO6T 1-6x24 (black) · Vortex Razor HD Gen.2 1-6x24 (black, FDE, and the one on the Radian Model 1 (Aishi))
+
+**[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** EOTech G33 magnifier
 
 ## Known limitations
 
