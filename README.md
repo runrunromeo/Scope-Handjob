@@ -44,20 +44,21 @@ A BepInEx client mod for **SPT 4.1.6**.
   - Variable scopes: one quick twist from lowest to highest magnification, or back. With **Hardcore Mode** on, the hand turns the ring stroke by stroke, only quickly and by itself.
   - Lever scopes (ELCAN Specter DR, Valday PS-320): the hand throws the lever, and the picture through the scope goes dark for a moment mid-throw.
   - EOTech HHS-1 and magnifier combos: the hand flips the magnifier over, and the magnifier moves with the hand.
+  - SkeetIR thermal clip-on ([JSOC](https://github.com/c11gunworks-lab/JSOC) with [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain)): with the change-sight key, the hand flips it in front of the scope and back out.
   - Aimpoint CS ([WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0)): the thumb flicks the rear lens cover open, and the index finger flicks it shut again.
   - Sights with buttons (thermals, red dots, reticle or palette changes): the hand presses the button, or turns the knob on SUSAT, MARS and Tasco ProPoint.
 - **Thermal / night vision screens** keep their picture when you are not aiming, like a real powered sight (can be turned off, with its own frame rate limit).
 - **Waits for the hand:** the change happens when the hand gets there, not before.
-- **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and stays as close to the gun as the scope allows, never swinging high over the top. On the way back it first turns back from a lever throw; on a zoom ring it lets go where it is.
+- **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and stays close to the gun, never swinging high over the top. On the way back it goes to the handguard straight from where it is.
 - **The left hand waits its turn:** while you reload, check the magazine, chamber or fire mode, or open a door, a zoom change waits until the hand is free (it is dropped after 2 seconds, never done without the hand). Other mods that use the same shared left-hand queue take turns with it.
 - **Reload, checks and doors wait for the hand:** while the hand is on the scope, a reload, a magazine or chamber check, a door, a switch or looting first sends the hand back to the handguard at your Return Time, then the action starts.
 - **Mounted guns:** mounted lying down (bipod) or standing (on a table, a wall...), the hand works the scope too. Mounting lying down turns your body around your eye, not your hips, so your upper body stays behind the gun, and the left shoulder and elbow move so the arm bends naturally on its way to the scope.
 - **Obstacles in front of the gun** (**Gun Against Wall Blocks Sight Use**, on by default): when something pushes your gun back and you can still aim, everything works as usual. Too close to aim, zoom, the mode key and buttons do nothing; with [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) the gun goes to Patrol stance first, the change happens, then your stance comes back once the hand lets go or there is room again (in Short Stock: nothing). If the hand is already on the scope, it stays there in Patrol stance; without [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) it goes back to the handguard. Pushed all the way against your body: nothing, and the hand lets go. A short notice tells you why, in your game language.
 - **Fast presses:** the mode key counts at most 4 presses a second. Every press that counts gets its own hand movement.
-- **Sights with nothing to switch:** pressing the mode key on a sight with only one mode does nothing at all, with no press animation and no gun wobble.
+- **Sights with nothing to switch:** pressing the mode key on a sight with only one mode, or whose modes all have the same magnification, does nothing at all, with no press animation and no gun wobble.
 - **Canted sights** (on a 45° mount): while you aim through the canted sight, the mode key works on the canted sight only. While you are not aiming, it works on the main scope.
 - **Hand covers the reticle:** on magnifier combos, the red dot / holo reticle does not show on top of the hand while the hand passes in front of it.
-- **[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** with the SkeetIR thermal clip-on in front of a scope, the zoom / mode key works the scope behind it, with the hand on that scope.
+- **[MakeMagnifierGreatAgain](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** with the SkeetIR thermal clip-on in front of a scope, the zoom / mode key works the scope behind it, with the hand on that scope.
 - **Gun shake:** the gun gives a small jolt when the hand leaves the handguard, works the scope, and comes back.
 - **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. Too close to an obstacle to aim, the gun goes to Patrol stance for the change (see above). [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
 - **Fika:** teammates see your scope change when your hand makes it, not at the key press.
@@ -68,7 +69,7 @@ Only your own character's hand moves. Other players and bots are not changed.
 ## Requirements
 
 - SPT 4.1.6. BepInEx comes with SPT.
-- Only [WTT - ContentBackport](https://github.com/WelcomeToThursday/WTT-Backport) and its dependencies are required. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi) and [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain) are optional.
+- Optional mods: [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - ContentBackport](https://github.com/WelcomeToThursday/WTT-Backport), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi), [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads), [JSOC](https://github.com/c11gunworks-lab/JSOC) and [MakeMagnifierGreatAgain](https://github.com/alanyung-yl/MakeMagnifierGreatAgain).
 
 ## Install
 
@@ -118,16 +119,18 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 
 **[ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi):** ELCAN Specter DR 1x/4x (tan) · EOTech Vudu 1-6x24 (FDE) · Schmidt & Bender PM II 1-8x24, 3-20x50 and 5-25x56 (black) · SIG TANGO6T 1-6x24 (black) · Vortex Razor HD Gen.2 1-6x24 (black, FDE, and the one on the Radian Model 1 (Aishi))
 
-**[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** EOTech G33 magnifier
+**[Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads):** LPVO 3-6x · LRT 3-6x · QTS-11 4x · 2x magnifier combos: CompM4, Holographic (both colours), Kobra, MARS, OKP-7 and Romero T8
+
+**[MakeMagnifierGreatAgain](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** EOTech G33 magnifier · EOTech G33 (tan) · EOTech G33 with Unity FAST FTC OMNI (black and FDE) · SkeetIR thermal clip-on ([JSOC](https://github.com/c11gunworks-lab/JSOC))
 
 ## Known limitations
 
 - **Left hand only.**
-- The animations were made with **[WTT - ContentBackport](https://github.com/WelcomeToThursday/WTT-Backport)** installed. That mod replaces the models of several scopes, for example the HHS-1, Vudu, Specter DR and some thermals. Without it, some of those scopes may have no hand, or the hand may not sit exactly on the part.
+- The [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads) LRT and LPVO have their zoom ring built into the scope body, so the ring itself does not turn. The hand still turns it, about the middle of the scope.
 - Incompatible with [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler).
 - Fingers might still clip through guns / scopes.
 - With Fika, teammates do not see your hand move; they only see the scope change.
-- With [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), in the Patrol stance for an obstacle, "room again" is measured along the gun's line as it was when Patrol stance began. Leaning or changing height meanwhile is not followed, so the stance may come back a little early or late.
+- In the Patrol stance for an obstacle, "room again" is measured along the gun's line as it was when Patrol stance began. Leaning or changing height meanwhile is not followed, so the stance may come back a little early or late.
 - [Epic](https://github.com/EpicRangeTime/EpicRangeTime-Weapons)'s ROMEO9t switches red / green with the change-sight key (it is two sights), so it gets no hand.
 
 ## Reporting a problem
