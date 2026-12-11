@@ -140,6 +140,68 @@ namespace ScopeHandjob
             requestActive = true;
         }
 
+        /// <summary>
+        /// Mode key while the selected aim point belongs to no listed sight: the game lists one state per scope of every
+        /// sight with an aim bone and moves on the one whose count is Weapon.AimIndex; MMGA's SkeetIR clip-on has no aim
+        /// bone of its own, so nobody moves on, yet the game still snaps every variable scope (the scope behind zooms).
+        /// Returns that press as a normal one for the variable scope (with the hand), or null = not such a press.
+        /// </summary>
+        private static ScopeState[] OrphanPress(Player.FirearmController fc, ScopeState[] states)
+        {
+            if (ownCalls > 0 || fc == null || fc.Item == null || states.Length == 0) return null;
+            int aimIndex = fc.Item.AimIndex.Value;
+            if (aimIndex >= 0 && aimIndex < states.Length) return null; // one of them is the selected sight
+            EFT.Firearms firearms = FirearmsOf(fc);
+            if (firearms == null) return null;
+            for (int i = 0; i < states.Length; i++)
+            {
+                SightModVisualControllers vc = ScopeTargets.ForSight(firearms, states[i].Id);
+                int index = states[i].ScopeIndexInsideSight;
+                int[] selected = vc?.SightMod?.ScopesSelectedModes;
+                if (selected == null || index < 0 || index >= selected.Length) continue;
+                if (selected[index] != states[i].ScopeMode) return null; // a real change already: leave it
+            }
+            for (int j = 0; j < states.Length; j++)
+            {
+                SightModVisualControllers vc = ScopeTargets.ForSight(firearms, states[j].Id);
+                int index = states[j].ScopeIndexInsideSight;
+                int[] selected = vc?.SightMod?.ScopesSelectedModes;
+                if (selected == null || index < 0 || index >= selected.Length || ScopeTargets.ZoomOf(vc) == null) continue;
+                if (IsCanted(fc, firearms, vc)) continue;
+                var copy = (ScopeState[])states.Clone();
+                copy[j].ScopeMode = selected[index] + 1; // what the game asks of a selected sight
+                Log($"mode key with a sight selected that has no aim point of its own (aim index {aimIndex}, e.g. a clip-on): switching the variable scope {vc.name}");
+                return copy;
+            }
+            return null;
+        }
+
+        /// <summary>Base SetScopeMode, after every other prefix: also lets the sights another mod moved the change onto switch.</summary>
+        internal static bool LateModeCheck(Player.FirearmController fc, ScopeState[] states)
+        {
+            AddRewrittenSights(fc, states);
+            return true;
+        }
+
+        internal static void AddRewrittenSights(Player.FirearmController fc, ScopeState[] states)
+        {
+            if (!requestActive || states == null || fc == null) return;
+            EFT.Firearms firearms = FirearmsOf(fc);
+            if (firearms == null) return;
+            foreach (ScopeState state in states)
+            {
+                if (state.Id == null || SnapAllowed.Contains(state.Id)) continue;
+                SightModVisualControllers vc = ScopeTargets.ForSight(firearms, state.Id);
+                int[] selected = vc?.SightMod?.ScopesSelectedModes;
+                int index = state.ScopeIndexInsideSight;
+                if (selected == null || index < 0 || index >= selected.Length || selected[index] != state.ScopeMode)
+                {
+                    SnapAllowed.Add(state.Id);
+                    Log($"mode change moved onto {(vc != null ? vc.name : state.Id)} by another mod: it may switch");
+                }
+            }
+        }
+
         internal static void EndModeRequest()
         {
             requestActive = false;

@@ -261,7 +261,7 @@ namespace ScopeHandjob
             if (Vector3.Dot(axis, muzzle) < 0f) axis = -axis;
 
             Vector3 centre = t.Kind == PartKind.Knob
-                ? t.Part.position + axis * Vector3.Dot(t.Center - t.Part.position, axis)
+                ? t.KnobOnLensLine ? t.Center : t.Part.position + axis * Vector3.Dot(t.Center - t.Part.position, axis)
                 : magnifier ? t.HomeCenter
                 : lever ? poseLever.TransformPoint(ScopeTargets.LocalMeshCenter(poseLever)) : t.Center;
 
@@ -319,7 +319,7 @@ namespace ScopeHandjob
                 if (frame.Flip == null)
                 {
                     source = "GUESSED";
-                    frame.Flip = Hinge.GuessFlip(t.HomeCenter, t.AwayCenter, anchor, muzzle);
+                    frame.Flip = Hinge.GuessFlip(t.HomeCenter, t.AwayCenter, anchor, muzzle, ScopeTargets.GuessedFlipTurnsOtherWay(t));
                 }
                 // The fitted swing is the short way round. If that cuts through the sight body and the other way does not
                 // as much, the part really goes the other way (Aimpoint CS rear cover: 239 deg back over the top).

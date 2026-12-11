@@ -11,7 +11,7 @@ namespace ScopeHandjob
         // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.2";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static ManualLogSource Log;
@@ -23,7 +23,8 @@ namespace ScopeHandjob
             Settings.HardcoreMode.SettingChanged += (_, __) => HandDriver.OnZoomKeyStrokesChanged(); // ring scale on / off
             try
             {
-                Patches.Install(new Harmony(Guid));
+                Harmony harmony = new Harmony(Guid);
+                Patches.Install(harmony);
                 Log.LogInfo(LogTag + " " + Version + " ready, " + PoseStore.Count + " scope poses");
             }
             catch (Exception error)

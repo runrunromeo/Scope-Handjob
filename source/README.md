@@ -23,7 +23,7 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 
 | File | What it does |
 |---|---|
-| `src/Patches.cs` | The Harmony hooks into the game: zoom input, mode key, scope-state snap, hand IK. |
+| `src/Patches.cs` | The Harmony hooks into the game: zoom input, mode key, change-sight key, scope-state snap, hand IK. |
 | `src/HandDriver.cs` | Moves the left hand: reach, hold or act, return. Holds zoom and mode changes until the hand is there. |
 | `src/HandDriver.Path.cs` | The hand's way between the handguard and the scope: round the gun's side, not through it. |
 | `src/HandDriver.Grip.cs` | Holding the zoom ring (whole range in one wrist turn), Hardcore Mode's smarter regrips, when the hand lets go, and reloads / checks / doors waiting for the hand. |
@@ -32,7 +32,9 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 | `src/HandQueue.cs` | The left-hand queue shared with other mods (first come, first served; same copy in each mod). |
 | `src/PressQueue.cs` | Repeated mode-key presses: at most 4 a second, each one done by the hand. |
 | `src/ScopeTargets.cs` | Finds the part the hand goes to: knob, lever, flip magnifier, or a button on the body. |
-| `src/Canted.cs` | Canted sights, and which sight the mode key is for. |
+| `src/Canted.cs` | Canted sights, and which sight the mode key is for (also when a clip-on in front is selected, or another mod moves the change). |
+| `src/ClipOnFlip.cs` | Clip-ons that flip with the change-sight key (the SkeetIR with MakeMagnifierGreatAgain): the hand swings them like a flip magnifier. |
+| `src/ReticleCover.cs` | The hand covers a red dot / holo reticle while it passes in front of it. |
 | `src/Poses.cs` | The built-in hand poses (`poses.json`) and how a pose is turned into a hand placement. |
 | `src/HandRig.cs` | A copy of the hand's bones, used to pose the fingers through the game's own hand poser. |
 | `src/Hinge.cs`, `src/MeshReader.cs` | How a lever or magnifier swings, worked out from the scope's meshes. |

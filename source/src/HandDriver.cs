@@ -58,7 +58,8 @@ namespace ScopeHandjob
             Log(text);
         }
 
-        private static WallGate GateWall(Player.FirearmController fc, Action replay)
+        /// <param name="onlyWhileAiming">This input's "Only While Aiming" setting is on (wheel or mode key).</param>
+        private static WallGate GateWall(Player.FirearmController fc, Action replay, bool onlyWhileAiming)
         {
             if (!Settings.WallBlocksSights.Value || fc == null) return WallGate.Go;
             WallGuard.State state = WallGuard.Check(fc, out string detail);
@@ -71,6 +72,14 @@ namespace ScopeHandjob
             {
                 wallRetry = false;
                 WallLog(state, "gun against the body (wall): scope / sight use refused" + detail);
+                Notices.WallRefused(); return WallGate.Refuse;
+            }
+            // Only While Aiming (user 2026-12-06, "A"): too close to aim = not aiming, so no Patrol stance for it (its change
+            // would be dropped by that same setting once out of aim): refused, and a hand on the scope goes back.
+            if (onlyWhileAiming)
+            {
+                wallRetry = false;
+                WallLog(state, "gun too close to the wall to aim, Only While Aiming on: scope / sight use refused" + detail);
                 Notices.WallRefused(); return WallGate.Refuse;
             }
             if (phase != Phase.Idle)
@@ -128,7 +137,9 @@ namespace ScopeHandjob
             }
             WallGuard.State state = WallGuard.Check(controller, out string detail);
             if (state == WallGuard.State.Clear) return false;
-            if (state == WallGuard.State.NoAds && StanceSupport.CanPatrol && !StanceSupport.InShortStock(controller))
+            // Only While Aiming for this move's input (mode key or wheel): no Patrol, the hand goes back (user 2026-12-06, "A").
+            bool onlyAiming = keyMove ? Settings.ModeKeyOnlyAiming.Value : Settings.WheelOnlyAiming.Value;
+            if (state == WallGuard.State.NoAds && !onlyAiming && StanceSupport.CanPatrol && !StanceSupport.InShortStock(controller))
             {
                 WallGuard.RoomAgain(p, controller, out float estimate);
                 Log($"gun pushed too far to aim with the hand on the scope: Patrol stance until the hand lets go or there is room " +
@@ -137,7 +148,7 @@ namespace ScopeHandjob
                 return false;
             }
             Log((state == WallGuard.State.AgainstBody ? "gun against the body (wall)" : "gun too close to the wall to aim") +
-                ": the hand goes back to the handguard" + detail);
+                ": the hand goes back to the handguard" + (onlyAiming && state == WallGuard.State.NoAds ? " (Only While Aiming on)" : "") + detail);
             Notices.WallRefused();
             return true;
         }
@@ -311,7 +322,7 @@ namespace ScopeHandjob
                 {
                     replayHandler = handler;
                     replayZoom = amount;
-                });
+                }, Settings.WheelOnlyAiming.Value);
                 if (gate != WallGate.Go) return 0f;
             }
             if (!Mathf.Approximately(raw, 0f) && phase == Phase.Idle && TryGetMainController(out _, out Player.FirearmController shortStockGun) &&
@@ -402,6 +413,15 @@ namespace ScopeHandjob
                 return false;
             }
 
+            // The selected aim point belongs to no listed sight (MMGA's SkeetIR clip-on in front of a scope): the game asks
+            // nobody to move on, yet still snaps every variable scope. That press is for the variable scope behind.
+            ScopeState[] orphan = OrphanPress(fc, states);
+            if (orphan != null)
+            {
+                OwnSetScopeMode(fc, orphan);
+                return false;
+            }
+
             // From the hip the key is for the main sight: a canted sight selected for aiming, or a backup red dot while a
             // scope magnifies, hands the change to that one instead (through this prefix again, with the hand).
             if (!fc.IsAiming)
@@ -434,7 +454,7 @@ namespace ScopeHandjob
                 {
                     Player owner = HandsOwner(fc);
                     if (owner != null && ReferenceEquals(owner.HandsController, fc)) OwnSetScopeMode(fc, wallCopy);
-                }) != WallGate.Go) return false;
+                }, Settings.ModeKeyOnlyAiming.Value) != WallGate.Go) return false;
             if (phase == Phase.Idle && StanceSupport.InShortStockHip(fc) && ChangesAnyZoom(fc, states))
             {
                 // Toggle off: no magnification change in Short Stock; a palette / reticle change goes through without the hand.
@@ -463,7 +483,7 @@ namespace ScopeHandjob
             if (phase != Phase.Idle)
             {
                 // Pressed again while the hand works a lever / button / magnifier on this gun: the hand does it next.
-                if (controller == fc && target != null && target.Kind != PartKind.Knob && waitForHand && NobodyBehind()) return QueuePress(fc, states);
+                if (controller == fc && target != null && target.Kind != PartKind.Knob && waitForHand && !aimFlipMove && NobodyBehind()) return QueuePress(fc, states);
                 // Busy with another move (or someone waits for the hand first): this press waits its turn.
                 if (Settings.WaitForHand.Value) return WaitMode(fc, states, $"busy with another move ({phase})");
                 Log($"mode key while the hand is busy with another move ({phase}): vanilla (Wait For Hand off)");
@@ -680,8 +700,7 @@ namespace ScopeHandjob
             // The hand just left the knob (hold over, someone waiting, interrupted): the knob stops right here.
             if (phase == Phase.Return && before != Phase.Return) LetGoOfKnob();
             // Lever scopes: the lens group inside turns, the picture goes dark / blurred, most at half way (mode change).
-            LensDarken.Show(phase == Phase.Act && lensDarkens ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(actProgress)) : 0f, target);
-            WatchShake(p);
+            LensDarken.Show(phase == Phase.Act && lensDarkens ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(actProgress)) : 0f, target);            WatchShake(p);
             // Turned back between weight 0.9 (just lifted off) and 0.5 (the in-between point the reach came through). Also
             // while reaching again after letting go, so the hand goes back onto the part the same way, with no jump.
             // Knob: always by way of the posed twist, the first reach too (the zoom key's quick twist from high to low
@@ -1324,10 +1343,12 @@ namespace ScopeHandjob
             ScopeState[] states = pendingStates;
             pendingStates = null;
             if (states == null || controller == null || player == null || !ReferenceEquals(player.HandsController, controller)) return;
+            if (ApplyHeldAimChange(states)) return; // a held change-sight press (flip clip-on)
             Replaying = true;
             try
             {
                 controller.SetScopeMode(states);
+                ArmReticleHandover(); // a red dot mode now: hand its reticle to the game's last pass at once
                 Log("held mode change applied");
                 ForgetPatrolToggle(player);
                 PressShake(player); // the press itself jolts the gun
@@ -1467,6 +1488,7 @@ namespace ScopeHandjob
         private static void Stop()
         {
             LensDarken.Off();
+            EndReticleCover(); // reticles the hand covered: back as they were
             lensDarkens = false;
             EndSwing();
             if (player != null && side == HandSide.Left && rig != null && rig.IkTarget != null && LeftTarget(player) == rig.IkTarget)

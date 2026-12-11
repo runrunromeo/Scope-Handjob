@@ -21,8 +21,16 @@ namespace ScopeHandjob
                 postfix: nameof(KnobRotatePostfix)); // the ring's own turn (Knob: Ring Turn Scale)
             Patch(harmony, AccessTools.Method(typeof(Player.FirearmController), "SetScopeMode", new[] { typeof(ScopeState[]) }),
                 prefix: nameof(SetScopeModePrefix), postfix: nameof(SetScopeModePostfix));
+            // After every other mod's prefix: a mod may move the change onto another sight (MMGA SkeetIR -> scope behind).
+            harmony.Patch(AccessTools.Method(typeof(Player.FirearmController), "SetScopeMode", new[] { typeof(ScopeState[]) }),
+                prefix: new HarmonyMethod(typeof(Patches), nameof(SetScopeModeLatePrefix)) { priority = Priority.Last });
             Patch(harmony, AccessTools.Method(typeof(SightModVisualControllers), "ForceChangeScopeState"),
                 prefix: nameof(ForceChangeScopeStatePrefix));
+            // Change-sight key: the hand flips a clip-on whose flip follows the selected aim point (MMGA SkeetIR). Optional.
+            MethodBase aimChange = AccessTools.Method(typeof(Player.FirearmController), "ChangeAimingMode", Type.EmptyTypes);
+            if (aimChange != null) harmony.Patch(aimChange, prefix: new HarmonyMethod(typeof(Patches), nameof(AimChangePrefix)),
+                finalizer: new HarmonyMethod(typeof(Patches), nameof(AimChangeFinalizer)));
+            else Plugin.Log.LogWarning(Plugin.LogTag + " FirearmController.ChangeAimingMode not found: clip-on flips (SkeetIR) without the hand");
             // Guard for mod sights with fewer Zooms than modes (Eukyre RMR HD). Optional: a missing method only loses it.
             MethodBase opticZoom = AccessTools.Method(typeof(SightComponent), "GetCurrentOpticZoom", Type.EmptyTypes);
             if (opticZoom != null) harmony.Patch(opticZoom, prefix: new HarmonyMethod(typeof(Patches), nameof(OpticZoomPrefix)));
@@ -38,6 +46,11 @@ namespace ScopeHandjob
             MethodBase ikProcess = AccessTools.Method(typeof(Player), "IkProcess", new[] { typeof(float) });
             if (ikProcess == null) throw new MissingMethodException("game method not found for IkProcessPrefix");
             harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPrefix)) { priority = Priority.Last });
+            // The hand covers red dot / holo reticles: tested after the arm is solved (IkApply), and the game's last image
+            // pass skips an aimed reticle the hand covers (both optional: missing = the reticle shows over the hand).
+            MethodBase ikApplyCover = AccessTools.Method(typeof(Player), "IkApply", new[] { typeof(float) });
+            if (ikApplyCover != null) harmony.Patch(ikApplyCover, postfix: new HarmonyMethod(typeof(Patches), nameof(IkApplyCoverPostfix)));
+            HandDriver.InstallReticleCover(harmony);
             // Mounting lying down turns the body about the eye, not the hips (optional: a missing method only loses it).
             MethodBase mountSetData = AccessTools.Method(typeof(EFT.WeaponMounting.PlayerMountingPointData), "SetData");
             if (mountSetData != null) harmony.Patch(mountSetData, prefix: new HarmonyMethod(typeof(Patches), nameof(MountSetDataPrefix)));
@@ -158,6 +171,11 @@ namespace ScopeHandjob
             return go;
         }
 
+        private static bool SetScopeModeLatePrefix(Player.FirearmController __instance, ScopeState[] scopeStates)
+        {
+            return HandDriver.LateModeCheck(__instance, scopeStates);
+        }
+
         private static void SetScopeModePostfix()
         {
             if (overrideDepth > 0) return; // the subclass override's finalizer ends the request
@@ -196,6 +214,15 @@ namespace ScopeHandjob
                     foreach (Type t in types)
                     {
                         if (t == null || t == baseType || !t.IsSubclassOf(baseType)) continue;
+                        MethodInfo aim = t.GetMethod("ChangeAimingMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                            null, Type.EmptyTypes, null);
+                        if (aim != null && !aim.IsAbstract)
+                        {
+                            harmonyInstance.Patch(aim,
+                                prefix: new HarmonyMethod(typeof(Patches), nameof(AimChangePrefix)),
+                                finalizer: new HarmonyMethod(typeof(Patches), nameof(AimChangeFinalizer)));
+                            Plugin.Log.LogInfo(Plugin.LogTag + " also hooked " + t.FullName + ".ChangeAimingMode (" + asm.GetName().Name + ")");
+                        }
                         MethodInfo m = t.GetMethod("SetScopeMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
                             null, new[] { typeof(ScopeState[]) }, null);
                         if (m == null || m.IsAbstract) continue;
@@ -210,6 +237,38 @@ namespace ScopeHandjob
                     Plugin.Log.LogWarning(Plugin.LogTag + " could not look at " + asm.GetName().Name + " for SetScopeMode overrides: " + error.Message);
                 }
             }
+        }
+
+        // Change-sight key: decided once, in the outermost override (EFT's ClientFirearmController sends the packet after
+        // calling base; Fika may override too); the inner calls down to base go through.
+        private static int aimChangeDepth;
+        private static readonly System.Collections.Generic.Stack<bool> aimChangeWent = new System.Collections.Generic.Stack<bool>();
+
+        private static bool AimChangePrefix(Player.FirearmController __instance)
+        {
+            bool go = true;
+            try
+            {
+                if (aimChangeDepth == 0) go = HandDriver.InterceptAimChange(__instance);
+                if (go) aimChangeDepth++;
+            }
+            catch (Exception error)
+            {
+                go = true;
+                aimChangeDepth++;
+                Plugin.Log.LogWarning(Plugin.LogTag + " change sight check failed, vanilla: " + error.Message);
+            }
+            finally
+            {
+                aimChangeWent.Push(go);
+            }
+            return go;
+        }
+
+        private static void AimChangeFinalizer()
+        {
+            if (aimChangeWent.Count == 0) return;
+            if (aimChangeWent.Pop()) aimChangeDepth--;
         }
 
         private static bool OverridePrefix(Player.FirearmController __instance, ScopeState[] scopeStates)
@@ -264,6 +323,11 @@ namespace ScopeHandjob
         private static void IkProcessPrefix(Player __instance, float distance2Camera)
         {
             HandDriver.BeforeIk(__instance, distance2Camera);
+        }
+
+        private static void IkApplyCoverPostfix(Player __instance)
+        {
+            HandDriver.UpdateReticleCover(__instance); // catches its own errors (switches itself off)
         }
 
         private static void MountSetDataPrefix(EFT.WeaponMounting.PlayerMountingPointData __instance, ref UnityEngine.Vector3 playerTargetPos,

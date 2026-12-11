@@ -68,14 +68,14 @@ namespace ScopeHandjob
         internal const float LeverTwistDegrees = 35f;
         internal const float ButtonPressMm = 5f;
         // The hand's way to the scope and back (the dev build's "3. Motion" values, tuned in game 2026-11-28).
-        internal const bool TurnBack = true;   // turns back to where it arrived before going home
+        internal const bool TurnBack = false;  // goes home straight from where it is (user's dev value, 1.4.2)
         internal const bool MagnifierTurnBack = false; // a flip magnifier: only when that way is lower (0.9.50)
         internal const bool RoundGun = true;   // goes round the gun's side
         internal const float RoundSide = 0.15f, RoundDrop = 0.03f;
-        // Max hand height above the barrel line on the way there / back (metres; 0 = off). 1 mm with a 5 mm margin =
-        // the hand stays as low as the part allows (tuned in game 2026-12-05).
+        // Max hand height above the barrel line on the way there / back (metres; 0 = off). 1 mm = the hand stays as low
+        // as the part allows (tuned in game 2026-12-05); margin 30 mm (user's dev value, 1.4.2; 1.3.1 - 1.4.1: 5 mm).
         internal const float MaxHandHeight = 0.001f;
-        internal const float MaxHandHeightMargin = 0.005f; // never lower than the hand's spot on the part + this
+        internal const float MaxHandHeightMargin = 0.030f; // never lower than the hand's spot on the part + this
         // Gun mounted lying down, the eye by the left shoulder: elbow goal sideways (+ = left, - = right of straight
         // down) and how far below the eye the shoulder is pushed (metres): tuned in game 2026-12-05 (1, 150 mm).
         // Mounted standing: its own elbow sideways, the whole move. All tuned in game 2026-12-06.
@@ -86,6 +86,9 @@ namespace ScopeHandjob
         internal const bool TurnAroundEye = true;   // mounting lying down turns the body about the eye (always on, user 2026-12-06)
         // Gun pushed back by a wall (WallGuard): refused this far (metres) short of the game's stop-aiming depth, and
         // "against the body" from this share of the game's pushed-back pose. User's choice 2026-12-06 (5 mm, 0.98).
+        // The hand covering a red dot (ReticleCover): capsule radii / tip length, metres. Tuned in game 2026-12-09; the
+        // user wants them fixed in the public build (no F12 setting there; dev sliders only).
+        internal const float CoverPalm = 0.03f, CoverFinger = 0.0125f, CoverTip = 0.025f, CoverWrist = 0.035f;
         internal const float WallAdsMargin = 0.005f;
         internal const float WallAgainstBodyAt = 0.98f;
 

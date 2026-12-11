@@ -25,6 +25,7 @@ namespace ScopeHandjob
         internal Transform EndPart;       // magnifier only: where it ends up
         internal Vector3 EndLocalCenter;
         internal bool FollowsKnob;        // Part is a ScopeSwitcher that really rotates
+        internal bool KnobOnLensLine;     // knob whose part is an empty stub off the sight line: Center is the lens, turn about it
         internal ScopeZoomHandler Zoom;   // knob only: gives the turning axis (StartPivot -> EndPivot)
         internal string Key;              // scope template + part name: where a saved pose is filed
         internal string ScopeName;
@@ -64,7 +65,8 @@ namespace ScopeHandjob
         // Epic's All In One magnifier combos: the magnifier rides on a flip arm, "ftc_mount_arm" (Unity FTC, 70 deg) or
         // "fts_mount_pivot_low" (G33 mount, 103 deg), both swinging aside about the sight line like the HHS-1.
         private static readonly string[] FlipArmNames = { "mount_arm", "mount_pivot" };
-        private static readonly string[] MagnifierNames = { "g33", "magnifier", "cover", "mount_arm", "mount_pivot" };
+        // "skeetir": JSOC SkeetIR thermal clip-on (skeetIR_x in line / skeetIR_x_flipped aside; MMGA rebuilds the same parts).
+        private static readonly string[] MagnifierNames = { "g33", "magnifier", "cover", "mount_arm", "mount_pivot", "skeetir" };
         // "Elcan Selection Arm 1.5x / 6x": Epic's ELCAN SpecterDR 1.5x/6x lever (90 deg about the upright axis).
         private static readonly string[] LeverNames = { "switch", "lever", "selection arm" };
         // Not moving parts even when they differ between modes.
@@ -143,6 +145,9 @@ namespace ScopeHandjob
             int[] selected = sight.ScopesSelectedModes;
             // Variable scope: the mode key snaps it to min / max zoom, but only when the key is meant for it (its mode is
             // asked to move on). Another sight's key (e.g. a canted red dot while aiming through it) leaves it alone.
+            // A "variable" scope whose zoom cannot change (Sankese G36 dual sight: knob, MinMaxFov 7 / 7, Zooms [3, 3]) has
+            // nothing to switch: the game snaps 3x -> 3x.
+            if (zoom != null && FlatKnob(sight, index, zoom)) return false;
             if (zoom != null) return selected == null || index < 0 || index >= selected.Length || selected[index] != state.ScopeMode;
             if (selected == null || index < 0 || index >= selected.Length) return false;
             int count = GameModeCount(sight, index);
@@ -152,6 +157,18 @@ namespace ScopeHandjob
             if (zooms == null || index >= zooms.Length || zooms[index] == null || zooms[index].Length == 0) return true;
             float[] z = zooms[index];
             return !Mathf.Approximately(ZoomOfMode(z, from), ZoomOfMode(z, to));
+        }
+
+        /// <summary>A knob whose whole range is one field of view and whose item zooms are all the same.</summary>
+        internal static bool FlatKnob(SightComponent sight, int index, ScopeZoomHandler zoom)
+        {
+            if (zoom == null || Mathf.Abs(zoom.MaxFov - zoom.MinFov) > 0.01f) return false;
+            float[][] zooms = SightTemplate(sight)?.Zooms;
+            if (zooms == null || index < 0 || index >= zooms.Length || zooms[index] == null || zooms[index].Length == 0) return false;
+            float[] z = zooms[index];
+            for (int i = 1; i < z.Length; i++)
+                if (!Mathf.Approximately(z[i], z[0])) return false;
+            return true;
         }
 
         /// <summary>Does this request change the scope's mode at all (palette / reticle too)? Wraps like the game.</summary>
@@ -229,9 +246,10 @@ namespace ScopeHandjob
 
         private static ScopeTarget ForKnobPart(ScopeZoomHandler zoom, SightModVisualControllers vc)
         {
+            ScopePrefabCache cache = vc != null ? CacheOf(vc) : null;
             if (zoom != null && zoom.ScopeSwitcher != null)
             {
-                return new ScopeTarget
+                var knob = new ScopeTarget
                 {
                     Kind = PartKind.Knob,
                     Name = zoom.ScopeSwitcher.name,
@@ -240,15 +258,55 @@ namespace ScopeHandjob
                     FollowsKnob = true,
                     Zoom = zoom,
                 };
+                // Insurgency Sandstorm Scopes' LRT / LPVO 3-6x: the ring part is a 1-vertex stub at the mount, ~3 cm
+                // under the sight line (the ring itself is part of the body mesh). Turning about the stub swings the hand
+                // round a point under the scope, so turn about the line through the lens instead.
+                if (IsStub(zoom.ScopeSwitcher) && zoom.ScopeSwitcher.parent != null &&
+                    StubRingCentres.TryGetValue(zoom.ScopeSwitcher.parent.name.Replace("(Clone)", "").Trim(), out Vector3 ringMm))
+                {
+                    // Known model: the ring's own centre on the sight line (where a ring split out of the body would turn),
+                    // so a pose fits whether or not something makes the ring itself turn.
+                    Vector3 ring = zoom.ScopeSwitcher.parent.TransformPoint(ringMm / 1000f);
+                    knob.LocalCenter = knob.Part.InverseTransformPoint(ring);
+                    knob.KnobOnLensLine = true;
+                    if (StubsLogged.Add(knob.Part.GetInstanceID()))
+                        HandDriver.Log("knob " + knob.Name + " on " + knob.Part.root.name + " is an empty stub: the hand turns about the ring's centre on the sight line");
+                }
+                else if (IsStub(zoom.ScopeSwitcher))
+                {
+                    Transform lens = null;
+                    try
+                    {
+                        lens = cache != null ? cache.GetLensCenter() : null;
+                    }
+                    catch (Exception)
+                    {
+                        // no lens: keep the stub
+                    }
+                    if (lens != null)
+                    {
+                        knob.LocalCenter = knob.Part.InverseTransformPoint(lens.position);
+                        knob.KnobOnLensLine = true;
+                        if (StubsLogged.Add(knob.Part.GetInstanceID()))
+                            HandDriver.Log("knob " + knob.Name + " on " + knob.Part.root.name + " is an empty stub "
+                                + (lens.position - knob.Part.position).magnitude.ToString("0.000") + " m from the lens: the hand turns about the lens line");
+                    }
+                }
+                return knob;
             }
 
             // No knob part (Nightforce NXS): use the lens centre so the hand still goes to the scope.
-            ScopePrefabCache cache = vc != null ? CacheOf(vc) : null;
             Transform fallback = cache != null ? cache.GetLensCenter() : null;
             if (fallback == null) fallback = zoom != null ? zoom.transform : vc != null ? vc.transform : null;
             if (fallback == null) return null;
             return new ScopeTarget { Kind = PartKind.Knob, Name = fallback.name + " (no knob part)", Part = fallback };
         }
+
+        // Sights whose mode_* objects hold a "switch" part although the sight is worked by a push button on top (user
+        // 2026-12-10): Insurgency Sandstorm Scopes' QTS-11 4x (switch_000_LOD0 / switch_001_LOD0 looked like a lever).
+        // Its pose is filed under the body, like every top button.
+        private static readonly System.Collections.Generic.HashSet<string> TopButtonSights =
+            new System.Collections.Generic.HashSet<string> { "e37712127c62c26adfb370bd" };
 
         private static ScopeTarget ForModePart(SightModVisualControllers vc)
         {
@@ -257,6 +315,16 @@ namespace ScopeHandjob
 
             ScopePrefabCache cache = CacheOf(vc);
             Transform root = cache != null ? cache.transform : vc.transform;
+            string template = null;
+            try
+            {
+                template = vc.SightMod != null && vc.SightMod.Item != null ? vc.SightMod.Item.TemplateId.ToString() : null;
+            }
+            catch (Exception)
+            {
+                // unknown: detect as usual
+            }
+            if (template != null && TopButtonSights.Contains(template)) return ButtonWithRing(ForButton(root), cache, SelectedMode(vc));
             // The mode objects sit right under the prefab root in game models; some mod models (WTT-Armory SUSAT, MARS:
             // SUSAT/SUSAT/Mode_1) put them one level down, under the body.
             Transform modes = ModeHolder(root);
@@ -720,6 +788,16 @@ namespace ScopeHandjob
             return cache != null ? cache : vc.GetComponent<ScopePrefabCache>();
         }
 
+        /// <summary>
+        /// Flip parts whose meshes cannot be read (swing guessed as a quarter turn) and whose real turn is the other one of
+        /// the two guesses: SkeetIR (user 2026-12-10: clockwise into line, anticlockwise aside, as seen by the player).
+        /// </summary>
+        internal static bool GuessedFlipTurnsOtherWay(ScopeTarget t)
+        {
+            Transform home = t?.Home ?? t?.Part;
+            return home != null && home.name.IndexOf("skeetir", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         private static Transform FindNamed(Transform parent, string[] keys)
         {
             foreach (Transform t in parent.GetComponentsInChildren<Transform>(true))
@@ -729,6 +807,24 @@ namespace ScopeHandjob
                     if (t.name.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0) return t;
             }
             return null;
+        }
+
+        private static readonly System.Collections.Generic.HashSet<int> StubsLogged = new System.Collections.Generic.HashSet<int>();
+
+        // Insurgency Sandstorm Scopes' LRT / LPVO 3-6x: centre of the zoom ring baked into the body, in the sight root's
+        // frame (mm), measured offline (circle fits of the ring and tube: on the sight line; along it, the ring's middle).
+        private static readonly System.Collections.Generic.Dictionary<string, Vector3> StubRingCentres =
+            new System.Collections.Generic.Dictionary<string, Vector3>
+            {
+                { "ins_lrt", new Vector3(-0.346f, 28.019f, -46.562f) },
+                { "ins_lpvo", new Vector3(0.001f, 31.938f, -46.748f) },
+            };
+
+        /// <summary>A part whose mesh is a placeholder (a few vertices, nothing to see).</summary>
+        internal static bool IsStub(Transform t)
+        {
+            MeshFilter filter = t.GetComponent<MeshFilter>();
+            return filter != null && filter.sharedMesh != null && filter.sharedMesh.vertexCount <= 3;
         }
 
         /// <summary>Centre of the part's mesh in its own space (pivots are often far from the visible part).</summary>

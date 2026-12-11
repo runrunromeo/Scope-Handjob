@@ -109,11 +109,12 @@ namespace ScopeHandjob
             Slide = Slide,
         };
 
-        internal static Hinge GuessFlip(Vector3 a, Vector3 b, Transform space, Vector3 weaponDirection)
+        /// <param name="otherSense">true = the other quarter turn (the part is known to turn the other way round: SkeetIR)</param>
+        internal static Hinge GuessFlip(Vector3 a, Vector3 b, Transform space, Vector3 weaponDirection, bool otherSense = false)
         {
             // Unknown shape: assume a quarter turn about the gun's axis, whichever pivot keeps it nearer the gun.
             Vector3 axis = weaponDirection.normalized;
-            Hinge best = null;
+            Hinge best = null, second = null;
             float bestScore = float.MaxValue;
             foreach (float angle in new[] { 90f, -90f })
             {
@@ -123,7 +124,13 @@ namespace ScopeHandjob
                 Vector3 pivot = space.TransformPoint(h.PivotLocal) - (a + b) * 0.5f;
                 float score = pivot.sqrMagnitude;
                 if (Vector3.Dot(pivot, Vector3.Cross(axis, b - a)) > 0f) score += 1f;
-                if (score < bestScore) { bestScore = score; best = h; }
+                if (score < bestScore) { bestScore = score; second = best; best = h; }
+                else second = h;
+            }
+            if (otherSense && second != null)
+            {
+                HandDriver.Log("magnifier swing guessed (mesh shapes not readable), the other turn (known for this part)");
+                return second;
             }
             HandDriver.Log("magnifier swing guessed (mesh shapes not readable)");
             return best;

@@ -161,6 +161,7 @@ namespace ScopeHandjob
             if (moveTicket != null && moveTicket != startTicket) HandQueue.Leave(moveTicket);
             moveTicket = startTicket ?? HandQueue.Join(QueueOwner, what);
             startTicket = null;
+            aimFlipMove = false; // set again by the change-sight key's own move (ClipOnFlip)
             Log($"left hand taken ({what})");
         }
 
