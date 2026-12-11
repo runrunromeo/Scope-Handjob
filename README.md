@@ -121,7 +121,7 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 
 **[Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads):** LPVO 3-6x · LRT 3-6x · QTS-11 4x · 2x magnifier combos: CompM4, Holographic (both colours), Kobra, MARS, OKP-7 and Romero T8
 
-**[MakeMagnifierGreatAgain](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** EOTech G33 magnifier · EOTech G33 (tan) · EOTech G33 with Unity FAST FTC OMNI (black and FDE) · SkeetIR thermal clip-on ([JSOC](https://github.com/c11gunworks-lab/JSOC))
+**[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** EOTech G33 magnifier · EOTech G33 (tan) · EOTech G33 with Unity FAST FTC OMNI (black and FDE) · SkeetIR thermal clip-on ([JSOC](https://github.com/c11gunworks-lab/JSOC))
 
 ## Known limitations
 
