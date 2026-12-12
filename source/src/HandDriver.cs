@@ -1373,8 +1373,20 @@ namespace ScopeHandjob
 
         // ---------------------------------------------------------------- state helpers
 
-        /// <summary>Starts a hand move to this scope part with its saved pose. No pose for it: false (vanilla change).</summary>
+        // A move measures the hand and the scope as the arm IK sees them. Started while the game has the first-person body
+        // squashed for the picture (the scope's mouse wheel while aiming is read late in the frame), the squash is lifted
+        // for the measuring and put back (FovSquash).
         private static bool Begin(Player p, Player.FirearmController fc, ScopeTarget t)
+        {
+            using (FovSquash squash = FovSquash.Lift(p))
+            {
+                if (squash.Lifted) Log($"move start during the game's FOV squash ({squash.Squash:0.###}): measured unsquashed, as the arm IK sees it");
+                return BeginCore(p, fc, t);
+            }
+        }
+
+        /// <summary>Starts a hand move to this scope part with its saved pose. No pose for it: false (vanilla change).</summary>
+        private static bool BeginCore(Player p, Player.FirearmController fc, ScopeTarget t)
         {
             HandSide wanted = HandSide.Left;
             LimbIK[] limbs = Limbs(p);
