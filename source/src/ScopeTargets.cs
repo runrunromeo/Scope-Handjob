@@ -39,6 +39,7 @@ namespace ScopeHandjob
         internal Transform[] EndPieces;    // the same in the mode it switches to (HHS-1 aside -> in line: the in-line 3x pieces)
         internal Transform BodyRoot;       // flip parts: the sight root and its body box in that space (which way round to flip)
         internal Vector3 BodyMin, BodyMax;
+        internal string BodyName;          // flip parts: the mesh that gave that box (log)
 
         // Lever: the lever object of every mode (Specter DR: Switch_000_LOD0 / Switch_001_LOD0); one pose serves both ways.
         internal Transform[] Levers;
@@ -194,7 +195,8 @@ namespace ScopeHandjob
         internal static bool IsMagnifying(SightModVisualControllers vc, int index)
         {
             if (vc == null || vc.SightMod == null) return false;
-            if (ZoomOf(vc) != null) return true;
+            ScopeZoomHandler knob = ZoomOf(vc);
+            if (knob != null) return !FlatKnob(vc.SightMod, index, knob); // G36 dual sight: a knob that cannot zoom
             float[][] zooms = SightTemplate(vc.SightMod)?.Zooms;
             if (zooms == null || index < 0 || index >= zooms.Length || zooms[index] == null || zooms[index].Length == 0) return false;
             float[] z = zooms[index];
@@ -379,6 +381,7 @@ namespace ScopeHandjob
                         BodyRoot = body != null ? root : null,
                         BodyMin = bodyMin,
                         BodyMax = bodyMax,
+                        BodyName = body != null ? body.name : null,
                         Kind = PartKind.Magnifier,
                         IsCover = magnifier.name.IndexOf("cover", StringComparison.OrdinalIgnoreCase) >= 0,
                         Name = magnifier.name + " -> " + end.name,
@@ -601,16 +604,22 @@ namespace ScopeHandjob
             };
         }
 
-        /// <summary>The sight's biggest body mesh outside the mode objects (not glass / lens / low LOD).</summary>
-        private static MeshFilter BodyMesh(Transform root)
+        /// <summary>
+        /// The sight's biggest body mesh outside the mode objects (not glass / lens / low LOD), and not part of another item
+        /// mounted on the sight (a sight in its mod_scope slot).
+        /// </summary>
+        private static MeshFilter BodyMesh(Transform root) => BodyMesh(root, false);
+
+        /// <param name="withMounted">true = the rule before 0.9.116, which also counted items mounted on the sight (log only)</param>
+        private static MeshFilter BodyMesh(Transform root, bool withMounted)
         {
             // Shown meshes first. Only when none is shown, a hidden one: aiming, the body renderer of some red dots is
             // switched off (user's Eukyre ROMEO9T, 2026-11-24: hand from the hip, none while aiming because no body was
             // found, so no pose either). Sights that were found before keep the same part, so their pose keys stay.
-            return BodyMesh(root, true) ?? BodyMesh(root, false);
+            return BodyMesh(root, true, withMounted) ?? BodyMesh(root, false, withMounted);
         }
 
-        private static MeshFilter BodyMesh(Transform root, bool shownOnly)
+        private static MeshFilter BodyMesh(Transform root, bool shownOnly, bool withMounted)
         {
             MeshFilter body = null;
             float biggest = -1f;
@@ -621,12 +630,27 @@ namespace ScopeHandjob
                 if (n.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("linza", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("lens", StringComparison.OrdinalIgnoreCase) >= 0 || IsLowLod(n)) continue;
                 if (InModeChild(f.transform, root)) continue;
+                // 2026-12-11: a sight mounted in this sight's own slot is another item, not this sight's body. MMGA's G33 FTC
+                // with an EOTech 553 in its mod_scope: the 553 box held the flip arm's whole short swing (9/9), so the G33
+                // flipped 290 deg the long way round.
+                if (!withMounted && InMountedItem(f.transform, root)) continue;
                 Renderer r = f.GetComponent<Renderer>();
                 if (shownOnly && r != null && !r.enabled) continue;
                 float size = Vector3.Scale(f.sharedMesh.bounds.size, f.transform.lossyScale).sqrMagnitude;
                 if (size > biggest) { biggest = size; body = f; }
             }
             return body;
+        }
+
+        /// <summary>
+        /// Inside another item mounted on the sight: a slot object (mod_scope, mod_mount, ...) lies between the mesh and the
+        /// sight root. The game parents each mounted item under the slot object named after its slot.
+        /// </summary>
+        private static bool InMountedItem(Transform t, Transform root)
+        {
+            for (Transform c = t.parent; c != null && c != root; c = c.parent)
+                if (c.name.StartsWith("mod_", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         /// <summary>That body mesh's box in the sight root's space.</summary>
@@ -650,13 +674,19 @@ namespace ScopeHandjob
         /// </summary>
         internal static int SamplesInsideBody(ScopeTarget t, Hinge flip)
         {
-            if (t.BodyRoot == null || flip == null || flip.Space == null || t.Home == null) return 0;
+            if (t.BodyRoot == null) return 0;
+            return SamplesInsideBox(t, flip, t.BodyRoot, t.BodyMin, t.BodyMax);
+        }
+
+        private static int SamplesInsideBox(ScopeTarget t, Hinge flip, Transform root, Vector3 boxMin, Vector3 boxMax)
+        {
+            if (root == null || flip == null || flip.Space == null || t.Home == null) return 0;
             Vector3 start = t.HomeCenter;
-            Vector3 min = t.BodyMin + Vector3.one * 0.002f, max = t.BodyMax - Vector3.one * 0.002f;
+            Vector3 min = boxMin + Vector3.one * 0.002f, max = boxMax - Vector3.one * 0.002f;
             int inside = 0;
             for (int i = 1; i < 10; i++)
             {
-                Vector3 p = t.BodyRoot.InverseTransformPoint(flip.Point(start, i / 10f));
+                Vector3 p = root.InverseTransformPoint(flip.Point(start, i / 10f));
                 if (p.x > min.x && p.x < max.x && p.y > min.y && p.y < max.y && p.z > min.z && p.z < max.z) inside++;
             }
             return inside;

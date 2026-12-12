@@ -87,8 +87,9 @@ namespace ScopeHandjob
         // Gun pushed back by a wall (WallGuard): refused this far (metres) short of the game's stop-aiming depth, and
         // "against the body" from this share of the game's pushed-back pose. User's choice 2026-12-06 (5 mm, 0.98).
         // The hand covering a red dot (ReticleCover): capsule radii / tip length, metres. Tuned in game 2026-12-09; the
-        // user wants them fixed in the public build (no F12 setting there; dev sliders only).
-        internal const float CoverPalm = 0.03f, CoverFinger = 0.0125f, CoverTip = 0.025f, CoverWrist = 0.035f;
+        // user wants them fixed in the public build (no F12 setting there; dev sliders only). Fingertip 25 -> 1 mm
+        // (user 2026-12-12: with 25 mm the 1x reticle of MMGA's G33 + EOTech 553 hid too early and came back too late).
+        internal const float CoverPalm = 0.03f, CoverFinger = 0.0125f, CoverTip = 0.001f, CoverWrist = 0.035f;
         internal const float WallAdsMargin = 0.005f;
         internal const float WallAgainstBodyAt = 0.98f;
 

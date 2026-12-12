@@ -72,6 +72,9 @@ namespace ScopeHandjob
         /// </summary>
         private static ScopeState[] RedirectFromHip(Player.FirearmController fc, ScopeState[] states)
         {
+            // A request this mod made itself (a redirect, a replay) is never moved again: two scopes of one sight could
+            // otherwise hand it back and forth for ever (1.4.2 test, Sankese G36 dual sight from the hip: game crash).
+            if (ownCalls > 0) return null;
             EFT.Firearms firearms = FirearmsOf(fc);
             int changed = -1;
             for (int i = 0; i < states.Length && changed < 0; i++)

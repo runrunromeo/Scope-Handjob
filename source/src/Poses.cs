@@ -323,13 +323,18 @@ namespace ScopeHandjob
                 }
                 // The fitted swing is the short way round. If that cuts through the sight body and the other way does not
                 // as much, the part really goes the other way (Aimpoint CS rear cover: 239 deg back over the top).
+                // The body is the sight's own (items mounted on it, such as a sight in its mod_scope, are left out).
                 if (frame.Flip != null)
                 {
-                    Hinge other = frame.Flip.OtherWay();
-                    int shortIn = ScopeTargets.SamplesInsideBody(t, frame.Flip), longIn = ScopeTargets.SamplesInsideBody(t, other);
-                    if (shortIn > 0 && longIn < shortIn)
+                    Hinge shortWay = frame.Flip, other = frame.Flip.OtherWay();
+                    int shortIn = ScopeTargets.SamplesInsideBody(t, shortWay), longIn = ScopeTargets.SamplesInsideBody(t, other);
+                    bool goOther = shortIn > 0 && longIn < shortIn;
+                    string body = t.BodyRoot != null ? $"sight body '{t.BodyName}'" : "no sight body found";
+                    string compare = "";
+                    HandDriver.Log($"flip on {t.ScopeName}: {body}: the short way ({shortWay.Angle:0} deg) {shortIn}/9 inside it, the other way ({other.Angle:0} deg) {longIn}/9: " +
+                                   (goOther ? "going the other way" : "going the short way") + compare);
+                    if (goOther)
                     {
-                        HandDriver.Log($"flip: the short way ({frame.Flip.Angle:0} deg) passes through the sight body ({shortIn}/9), the other way ({other.Angle:0} deg) {longIn}/9: going the other way");
                         frame.Flip = other;
                         frame.FlipOtherWay = true;
                     }

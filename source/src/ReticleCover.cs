@@ -73,6 +73,7 @@ namespace ScopeHandjob
                 if (coverSights == null || coverSights.Length == 0) return;
 
                 Vector3 eye = cam.transform.position;
+                Renderer scopeLens = AimedScopeLens(p);
                 foreach (CollimatorSight sight in coverSights)
                 {
                     MeshRenderer r = sight != null ? sight.CollimatorMeshRenderer : null;
@@ -82,17 +83,26 @@ namespace ScopeHandjob
                     // infinity" on that axis (ProceduralWeaponAnimation.CollimatorLookAt turns the collimator to the zeroing
                     // point, then CollimatorSight.LookAt applies TransformLocalRotation), so off the axis the eye sees it
                     // off the lens middle.
-                    bool blocked = false;
+                    bool blocked = false, throughScope = false;
+                    CoverHit hit = default;
                     if (r.gameObject.activeInHierarchy)
                     {
                         Vector3 lens = r.bounds.center;
-                        blocked = CoverBlocked(eye, lens);
-                        if (!blocked)
+                        Vector3 axis = (sight.transform.rotation * Quaternion.Inverse(CollimatorTurn())) * Vector3.forward;
+                        Vector3 seen = (lens + axis * 100f - eye).normalized;
+                        // Aiming a magnifier's 3x behind this red dot (user 2026-12-11, MMGA G33 + EOTech 553: the 3x reticle
+                        // went the moment the hand touched the G33): the eye sees this reticle only inside the scope's
+                        // picture, which the scope camera draws. The hand on the magnifier's body is not in front of that
+                        // picture, but it is near the line, which runs inside the magnifier's tube. Hiding the red dot here
+                        // took the reticle out of the 3x picture. So: never hidden while seen through the aimed scope.
+                        throughScope = scopeLens != null && SeenThroughScope(eye, lens, seen, scopeLens);
+                        if (!throughScope)
                         {
-                            Vector3 axis = (sight.transform.rotation * Quaternion.Inverse(CollimatorTurn())) * Vector3.forward;
-                            Vector3 seen = (lens + axis * 100f - eye).normalized;
-                            blocked = CoverBlocked(eye, eye + seen * 1.5f);
+                            blocked = CoverBlocked(eye, lens, out hit);
+                            if (!blocked && CoverBlocked(eye, eye + seen * 1.5f, out hit)) { blocked = true; hit.AxisLine = true; }
                         }
+                        else if (seenThroughLogged.Add(r))
+                            Log($"reticle {r.name} is seen inside the scope picture of {scopeLens.name} (a magnifier behind it): the hand does not hide it");
                     }
                     if (blocked)
                     {
@@ -161,9 +171,18 @@ namespace ScopeHandjob
 
         private static bool IsDigit(Transform t) => t.name.IndexOf("Digit", StringComparison.OrdinalIgnoreCase) >= 0;
 
-        /// <summary>Does any palm / finger capsule cut the line from the eye to the reticle (before the reticle)?</summary>
-        private static bool CoverBlocked(Vector3 eye, Vector3 reticle)
+        /// <summary>What blocked a line: which hand segment, how close, where along the line (dev log).</summary>
+        private struct CoverHit
         {
+            internal int Segment;
+            internal float Dist, Along; // metres: bone to line, eye to the closest point
+            internal bool AxisLine;     // the line along the sight's axis (else: to the lens middle)
+        }
+
+        /// <summary>Does any palm / finger capsule cut the line from the eye to the reticle (before the reticle)?</summary>
+        private static bool CoverBlocked(Vector3 eye, Vector3 reticle, out CoverHit hit)
+        {
+            hit = default;
             for (int i = 0; i < coverBones.Count; i++)
             {
                 CoverSegment seg = coverBones[i];
@@ -177,9 +196,52 @@ namespace ScopeHandjob
                 }
                 else if (seg.Wrist) a = Vector3.Lerp(a, b, 0.66f); // only the forearm's last third (wrist), not to the elbow
                 SegmentsClosest(eye, reticle, a, b, out float s, out float dist);
-                if (s > 0.02f && s < 0.995f && dist < CoverRadius(seg)) return true;
+                if (s > 0.02f && s < 0.995f && dist < CoverRadius(seg))
+                {
+                    hit = new CoverHit { Segment = i, Dist = dist, Along = s * Vector3.Distance(eye, reticle) };
+                    return true;
+                }
             }
             return false;
+        }
+
+        private static readonly HashSet<Renderer> seenThroughLogged = new HashSet<Renderer>();
+
+        /// <summary>Aiming a magnified mode: the scope lens whose picture the game's last pass draws; else null.</summary>
+        private static Renderer AimedScopeLens(Player p)
+        {
+            if (!(p.HandsController is Player.FirearmController fc) || !fc.IsAiming) return null;
+            object propagator = Propagator(out _);
+            if (propagator == null) return null;
+            if (propagatorLens == null) propagatorLens = HarmonyLib.AccessTools.Field(propagator.GetType(), "_opticLensRenderer");
+            Renderer lens = propagatorLens?.GetValue(propagator) as Renderer;
+            return lens != null && lens.enabled && lens.gameObject.activeInHierarchy ? lens : null;
+        }
+
+        /// <summary>
+        /// Is this red dot seen inside the aimed scope's picture? The scope lens is nearer the eye than the red dot, and both
+        /// the red dot's glass and its reticle (on its axis) fall within the scope lens as the eye sees it. A mini red dot
+        /// on top of a scope is outside the scope lens, so the hand still hides that one.
+        /// </summary>
+        private static bool SeenThroughScope(Vector3 eye, Vector3 reticleLens, Vector3 seen, Renderer scopeLens)
+        {
+            Vector3 toScope = scopeLens.bounds.center - eye;
+            float d = toScope.magnitude;
+            if (d < 1e-4f || d >= Vector3.Distance(eye, reticleLens)) return false;
+            float within = Mathf.Atan2(LensRadius(scopeLens), d) * Mathf.Rad2Deg;
+            return Vector3.Angle(toScope, seen) < within && Vector3.Angle(toScope, reticleLens - eye) < within;
+        }
+
+        /// <summary>The lens's radius in metres: its mesh half size times its scale, the largest axis.</summary>
+        private static float LensRadius(Renderer lens)
+        {
+            MeshFilter mf = lens.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                Vector3 e = mf.sharedMesh.bounds.extents, s = lens.transform.lossyScale;
+                return Mathf.Max(Mathf.Abs(e.x * s.x), Mathf.Abs(e.y * s.y), Mathf.Abs(e.z * s.z));
+            }
+            return lens.bounds.extents.magnitude * 0.7f;
         }
 
         /// <summary>Closest approach of segments p0-p1 and q0-q1: s = where along p (0..1), dist = their distance.</summary>
@@ -321,6 +383,7 @@ namespace ScopeHandjob
         /// <summary>The move ended (or the gun / hand changed): every reticle as it was.</summary>
         private static void EndReticleCover()
         {
+            seenThroughLogged.Clear();
             if (coveredThisMove)
             {
                 coveredThisMove = false;
