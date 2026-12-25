@@ -2,7 +2,7 @@
 
 **No more remote-control scopes.** In vanilla Tarkov the magnification, reticle or mode of a scope changes by itself, as if by remote control. With this mod your character's **left hand** reaches up to the scope and works it first: turns the zoom knob, throws the lever, presses the button or flips the magnifier. Then the hand goes back to the handguard.
 
-A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**.
+A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**. Each SPT version has its own zip: take the one for yours.
 
 ## Showcase
 
@@ -43,13 +43,15 @@ A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**.
 - **Zoom / mode key** :
   - Variable scopes: one quick twist from lowest to highest magnification, or back. With **Hardcore Mode** on, the hand turns the ring stroke by stroke, only quickly and by itself.
   - Lever scopes (ELCAN Specter DR, Valday PS-320): the hand throws the lever, and the picture through the scope goes dark for a moment mid-throw.
-  - EOTech HHS-1 and magnifier combos: the hand flips the magnifier over, and the magnifier moves with the hand.
+  - EOTech HHS-1 and magnifier combos: the hand flips the magnifier over, and the magnifier moves with the hand. Flipping it back is the same movement played backwards.
   - SkeetIR thermal clip-on ([JSOC](https://github.com/c11gunworks-lab/JSOC) with [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain)): with the change-sight key, the hand flips it in front of the scope and back out.
   - Aimpoint CS ([WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0)): the thumb flicks the rear lens cover open, and the index finger flicks it shut again.
-  - Sights with buttons (thermals, red dots, reticle or palette changes): the hand presses the button, or turns the knob on SUSAT, MARS and Tasco ProPoint.
+  - Sights with buttons (thermals, red dots, reticle or palette changes): the hand presses the button, or turns the knob on MARS and Tasco ProPoint.
+  - Walther MRS and SUSAT: the thumb alone works the lever or wheel, while the hand stays still. On the MRS it pushes the lever one notch at a time, then pulls it all the way back.
 - **Thermal / night vision screens** keep their picture when you are not aiming, like a real powered sight (can be turned off, with its own frame rate limit).
 - **Waits for the hand:** the change happens when the hand gets there, not before.
 - **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and stays close to the gun, never swinging high over the top. On the way back it goes to the handguard straight from where it is.
+- **Natural arm and fingers:** the fingers loosen as the hand leaves the handguard and take shape on the way to the scope. The left elbow and shoulder move so the wrist does not bend too far.
 - **The left hand waits its turn:** while you reload, check the magazine, chamber or fire mode, or open a door, a zoom change waits until the hand is free (it is dropped after 2 seconds, never done without the hand). Other mods that use the same shared left-hand queue take turns with it.
 - **Reload, checks and doors wait for the hand:** while the hand is on the scope, a reload, a magazine or chamber check, a door, a switch or looting first sends the hand back to the handguard at your Return Time, then the action starts.
 - **Mounted guns:** mounted lying down (bipod) or standing (on a table, a wall...), the hand works the scope too. Mounting lying down turns your body around your eye, not your hips, so your upper body stays behind the gun, and the left shoulder and elbow move so the arm bends naturally on its way to the scope.
@@ -57,7 +59,7 @@ A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**.
 - **Fast presses:** the mode key counts at most 4 presses a second. Every press that counts gets its own hand movement.
 - **Sights with nothing to switch:** pressing the mode key on a sight with only one mode, or whose modes all have the same magnification, does nothing at all, with no press animation and no gun wobble.
 - **Canted sights** (on a 45° mount): while you aim through the canted sight, the mode key works on the canted sight only. While you are not aiming, it works on the main scope.
-- **Hand covers the reticle:** on magnifier combos, the red dot / holo reticle does not show on top of the hand while the hand passes in front of it.
+- **Hand covers the reticle:** on magnifier combos, the red dot / holo reticle does not show on top of the hand or the magnifier while either passes in front of it.
 - **[Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain):** with the SkeetIR thermal clip-on in front of a scope, the zoom / mode key works the scope behind it, with the hand on that scope.
 - **Gun shake:** the gun gives a small jolt when the hand leaves the handguard, works the scope, and comes back.
 - **[Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (Realism) support:** in Short Stock while not aiming, the gun is lowered first, the zoom changes, the hand lets go as soon as you stop scrolling, then Short Stock comes back. In the pistol Patrol stance, the hand reaches from where [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) holds it, and the zoom / mode key works there too. Too close to an obstacle to aim, the gun goes to Patrol stance for the change (see above). [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) is optional.
@@ -68,14 +70,19 @@ Only your own character's hand moves. Other players and bots are not changed.
 
 ## Requirements
 
-- SPT 4.1.6. BepInEx comes with SPT.
+- SPT 4.1.6 or SPT 5.0.0. BepInEx comes with SPT.
 - Optional mods: [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi), [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads), [JSOC](https://github.com/c11gunworks-lab/JSOC) and [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain).
 
 ## Install
 
 1. Close the game.
-2. Unzip into your SPT folder, the one that has `EscapeFromTarkov.exe` in it.
-3. You should now have `BepInEx/plugins/ScopeHandjob/ScopeHandjob.dll`.
+2. Take the zip for your SPT version:
+   - SPT 4.1.6: the zip whose name ends in `SPT-4.1.6`
+   - SPT 5.0.0: the zip whose name ends in `SPT-5.0.0`
+3. Unzip it into your SPT folder, the one that has `EscapeFromTarkov.exe` in it.
+4. You should now have `BepInEx/plugins/ScopeHandjob/ScopeHandjob.dll`.
+
+The two are not interchangeable: the zip for the other SPT version does not load.
 
 To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 
@@ -107,6 +114,8 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 
 Each scope has a hand animation made by hand in game. Scopes not on this list change the vanilla way, with no hand.
 
+Both SPT versions have the same animations. On SPT 5.0.0 the game's own scopes are the ones tested, including those marked [WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport) below that are part of the game there. Scopes from other mods need a version of that mod for SPT 5.0.0, and have not been tested there.
+
 **Variable zoom or zoom modes:** Armasight Zeus-Pro 640 · Burris FullField TAC30 1-4x24 · DEON March-F 1-8x24 ([WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport)) · ELCAN Specter DR 1x/4x (black and FDE) · EOTech HHS-1 (black and tan) · EOTech Vudu 1-6x24 · FLIR RS-32 · Hensoldt FF 4-16x56 · KMZ 1P59 3-10x · KMZ 1P69 3-10x · Leupold Mark 4 LR 6.5-20x50 · Leupold Mark 4 MR/T 2.5-8x36 ([WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport)) · Leupold Mark 5HD 5-25x56 · March Tactical 3-24x42 · NcSTAR ADO P4 3-9x42 · Nightforce ATACR 7-35x56 · SIG Sauer ECHO1 · SIG Sauer TANGO6T 1-6x24 · Schmidt & Bender PM II 1-8x24, 3-20x50 and 5-25x56 · Valday PS-320 · Vortex Razor HD Gen.2 1-6x24 · Vortex Viper HS 2.5-10x ([Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium))
 
 **Lens cover:** Aimpoint CS ([WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0); its mode key flips the rear lens cover open and shut)
@@ -128,6 +137,7 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 - **Left hand only.**
 - The [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads) LRT and LPVO have their zoom ring built into the scope body, so the ring itself does not turn. The hand still turns it, about the middle of the scope.
 - Incompatible with [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler).
+- SPT 5.0.0: not tested yet together with other mods ([Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), Fika, [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain) and the scope mods above).
 - Fingers might still clip through guns / scopes.
 - With Fika, teammates do not see your hand move; they only see the scope change.
 - In the Patrol stance for an obstacle, "room again" is measured along the gun's line as it was when Patrol stance began. Leaning or changing height meanwhile is not followed, so the stance may come back a little early or late.
@@ -137,9 +147,17 @@ Each scope has a hand animation made by hand in game. Scopes not on this list ch
 
 Please open an issue and include:
 
+- your SPT version (4.1.6 or 5.0.0),
 - which scope and which gun,
 - what you did (mouse wheel or mode key, aiming or not),
 - your `BepInEx/LogOutput.log`.
+
+## Source code
+
+- [`source 4.1.6`](source%204.1.6): the SPT 4.1.6 build
+- [`source 5.0.0`](source%205.0.0): the SPT 5.0.0 build
+
+Each folder builds on its own; see the README inside.
 
 ## Disclaimer
 
