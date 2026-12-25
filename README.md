@@ -2,7 +2,7 @@
 
 **No more remote-control scopes.** In vanilla Tarkov the magnification, reticle or mode of a scope changes by itself, as if by remote control. With this mod your character's **left hand** reaches up to the scope and works it first: turns the zoom knob, throws the lever, presses the button or flips the magnifier. Then the hand goes back to the handguard.
 
-A BepInEx client mod for **SPT 4.1.6**.
+A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**.
 
 ## Showcase
 
