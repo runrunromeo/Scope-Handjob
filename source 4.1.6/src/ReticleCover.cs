@@ -411,6 +411,7 @@ namespace ScopeHandjob
         // ---- the game's last image pass (SSAAPropagator.FillCommandBuffer), optional hook
 
         private static FieldInfo propagatorCollimator;
+        private static readonly ErrorGate lastPassErrors = new ErrorGate("hiding a covered red dot");
 
         internal static void InstallReticleCover(HarmonyLib.Harmony harmony)
         {
@@ -436,16 +437,32 @@ namespace ScopeHandjob
         private static void BeforeLastPass(object __instance, ref Renderer __state)
         {
             __state = null;
-            if (coveredNow.Count == 0) return;
-            Renderer r = propagatorCollimator.GetValue(__instance) as Renderer;
-            if (!ReticleCovered(r)) return;
-            __state = r;
-            propagatorCollimator.SetValue(__instance, null);
+            if (coveredNow.Count == 0 || lastPassErrors.Off) return;
+            try
+            {
+                Renderer r = propagatorCollimator.GetValue(__instance) as Renderer;
+                if (!ReticleCovered(r)) return;
+                __state = r;
+                propagatorCollimator.SetValue(__instance, null);
+            }
+            catch (Exception error)
+            {
+                __state = null;
+                lastPassErrors.Fault(error);
+            }
         }
 
         private static void AfterLastPass(object __instance, Renderer __state)
         {
-            if (__state != null) propagatorCollimator.SetValue(__instance, __state);
+            if ((object)__state == null) return;
+            try
+            {
+                propagatorCollimator.SetValue(__instance, __state);
+            }
+            catch (Exception error)
+            {
+                lastPassErrors.Fault(error);
+            }
         }
     }
 }

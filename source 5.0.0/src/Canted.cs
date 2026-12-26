@@ -16,6 +16,7 @@ namespace ScopeHandjob
     {
         private static readonly HashSet<string> SnapAllowed = new HashSet<string>();
         private static bool requestActive;
+        private static int requestFrame; // a mode change is over within its frame, also when the game broke it off with an error
 
         private const float CantedDegrees = 15f;
 
@@ -125,6 +126,19 @@ namespace ScopeHandjob
         /// <summary>A mode change goes ahead (SetScopeMode prefix let it through): remember which sights it switches.</summary>
         internal static void BeginModeRequest(Player.FirearmController fc, ScopeState[] states)
         {
+            try
+            {
+                BeginModeRequestCore(fc, states);
+            }
+            catch (System.Exception error)
+            {
+                requestActive = false; // the game's own change, with its snap of every scope
+                modeErrors.Fault(error);
+            }
+        }
+
+        private static void BeginModeRequestCore(Player.FirearmController fc, ScopeState[] states)
+        {
             SnapAllowed.Clear();
             requestActive = false;
             if (!Settings.Active || states == null || fc == null) return;
@@ -141,6 +155,7 @@ namespace ScopeHandjob
                     SnapAllowed.Add(state.Id);
             }
             requestActive = true;
+            requestFrame = Time.frameCount;
         }
 
         /// <summary>
@@ -182,7 +197,14 @@ namespace ScopeHandjob
         /// <summary>Base SetScopeMode, after every other prefix: also lets the sights another mod moved the change onto switch.</summary>
         internal static bool LateModeCheck(Player.FirearmController fc, ScopeState[] states)
         {
-            AddRewrittenSights(fc, states);
+            try
+            {
+                AddRewrittenSights(fc, states);
+            }
+            catch (System.Exception error)
+            {
+                modeErrors.Fault(error);
+            }
             return true;
         }
 
@@ -214,7 +236,7 @@ namespace ScopeHandjob
         /// <summary>SightModVisualControllers.TryGetZoomHandler prefix (4.1.6: ForceChangeScopeState): true = skip (this sight was not switched).</summary>
         internal static bool SkipZoomSnap(SightModVisualControllers vc)
         {
-            if (!requestActive) return false;
+            if (!requestActive || requestFrame != Time.frameCount) return false;
             string id = vc?.SightMod?.Item?.Id;
             if (id == null || SnapAllowed.Contains(id)) return false;
             if (ScopeTargets.ZoomOf(vc) != null) Log($"mode key for another sight: {vc.name} keeps its zoom");

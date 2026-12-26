@@ -14,7 +14,7 @@ namespace ScopeHandjob
         // The same GUID as the SPT 4.1.6 build on purpose: a mod has one GUID on the Forge, whatever SPT version a download is for.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.6";
+        public const string Version = "1.4.7";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static new ManualLogSource Log;
@@ -57,9 +57,7 @@ namespace ScopeHandjob
         {
             StanceSupport.Tick();
             ScopeScreens.Tick();
-            HandDriver.TickHeldCommands(); // reload / check / door commands held until the hand was back
-            HandDriver.TickQueue(); // left-hand queue shared with the other Handjob mods
-            HandDriver.TickReleaseKey(); // Release Hand From Ring Key (double tap)
+            HandDriver.Tick(); // held commands, the hand queue, the release key
         }
     }
 }

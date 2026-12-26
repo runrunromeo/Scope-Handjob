@@ -273,6 +273,12 @@ namespace ScopeHandjob
             {
                 return FilterZoomCore(handler, raw);
             }
+            catch (Exception error)
+            {
+                LetHandGo();
+                zoomErrors.Fault(error);
+                return raw; // the game's own zoom
+            }
             finally
             {
                 DropStartTicket(); // a waiting scroll whose turn came but did not start a move gives up its place
@@ -384,6 +390,20 @@ namespace ScopeHandjob
         internal static bool InterceptMode(Player.FirearmController fc, ScopeState[] states)
         {
             if (Replaying || !Settings.Active || states == null || states.Length == 0) return true;
+            try
+            {
+                return InterceptModeCore(fc, states);
+            }
+            catch (Exception error)
+            {
+                LetHandGo();
+                modeErrors.Fault(error);
+                return true; // the game's own change
+            }
+        }
+
+        private static bool InterceptModeCore(Player.FirearmController fc, ScopeState[] states)
+        {
             Player p = fc._player;
             if (p == null || !p.IsYourPlayer) return true;
             DropStale();
@@ -603,6 +623,9 @@ namespace ScopeHandjob
 
         // ---------------------------------------------------------------- per frame (Player.IkProcess)
 
+        private static readonly ErrorGate stepErrors = new ErrorGate("the hand's move", true), zoomErrors = new ErrorGate("the zoom input", true),
+            modeErrors = new ErrorGate("a sight's mode change"), mountErrors = new ErrorGate("mounting the gun");
+
         internal static void BeforeIk(Player p, float distance2Camera)
         {
             if (phase == Phase.Idle || p != player) return;
@@ -613,8 +636,8 @@ namespace ScopeHandjob
             }
             catch (Exception error)
             {
-                Plugin.Log.LogError(Plugin.LogTag + " hand update failed, hand released: " + error);
-                Stop();
+                LetHandGo();
+                stepErrors.Fault(error);
             }
         }
 
@@ -760,6 +783,36 @@ namespace ScopeHandjob
 
         private static bool mountLiftLogged; // Debug Log: once per move
 
+        // The gun leaves its mount while the hand is out (his raid log 2026-12-26: not aiming, mode key, the mount ended half
+        // way to the ring): the game brings its left-hand weight back from 0 only as its animation gets up from the mount, and
+        // the lift below used to stop at once, so the hand left the ring for a moment, and shoulder and elbow jumped to the
+        // unmounted arm. Now a move that was mounted at any time keeps the lift until the hand is home, and shoulder and
+        // elbow change over in MountFade (src/LeftElbow.cs takes the other share). Mounting with the hand out: the same.
+        private const float MountFade = 0.3f; // s
+        private static bool mountMove;        // the gun was mounted at some time of this move
+        private static bool mountFollowed;    // mountShare is this move's
+        private static bool mountLeft;        // Debug Log: told that the mount ended
+        private static float mountShare;      // 0 - 1: how much of the mounted arm (LeanShoulder, ElbowDownForEye) counts now
+
+        /// <summary>Once a frame while the left hand is out.</summary>
+        private static void FollowMount(Player p)
+        {
+            bool mounted = p.MovementContext != null && p.MovementContext.IsInMountedState;
+            mountShare = mountFollowed ? Mathf.MoveTowards(mountShare, mounted ? 1f : 0f, Time.deltaTime / MountFade) : mounted ? 1f : 0f;
+            mountFollowed = true;
+            if (mounted)
+            {
+                mountMove = true;
+                mountLeft = false;
+                mountProne = p.IsInPronePose; // kept while the arm changes over
+            }
+            else if (mountMove && !mountLeft)
+            {
+                mountLeft = true;
+                Log($"the gun left its mount with the hand out ({phase}, {weight * 100f:0}% out): the hand stays on its way, the arm changes over");
+            }
+        }
+
         /// <summary>
         /// Gun mounted lying down (bipod, prone): the mounting animation holds the left hand itself and the game's left-hand IK
         /// weight drops to 0, and Player.IkProcess then skips that hand, our target too (user 2026-12-05: no hand when
@@ -769,18 +822,19 @@ namespace ScopeHandjob
         /// </summary>
         private static void LiftMountedLeftIk(Player p, float e)
         {
-            if (p.MovementContext == null || !p.MovementContext.IsInMountedState) return;
+            FollowMount(p);
+            if (!mountMove) return;
             var limbs = p._limbs;
             if (limbs == null || limbs.Length == 0 || limbs[0] == null) return;
             IKSolverLimb solver = limbs[0].solver;
             MeasureMountedReach(solver);
             float want = Ease(e / 0.5f);
-            mountProne = p.IsInPronePose;
-            LeanShoulder(solver, want);
+            float arm = want * Ease(mountShare);
+            LeanShoulder(solver, arm);
             if (!mountProne && Camera.main != null)
             {
                 // 0.9.66 (user): mounted standing has its own elbow sideways (Standing: Elbow Sideways), the whole move.
-                eyeGuardWeight = want;
+                eyeGuardWeight = arm;
                 eyeGuardEye = Camera.main.transform;
             }
             // The fingers too: they are posed through EFT's HandPoser (HandRig), whose weight VisualPass sets from the same
@@ -865,10 +919,14 @@ namespace ScopeHandjob
         /// </summary>
         internal static void TurnMountAboutEye(MovementContext mc)
         {
-            if (!Settings.TurnAroundEye) return;
+            if (mountErrors.Off) return;
             Player main = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance.MainPlayer : null;
+            if (mc == null || main == null || !GameObj.Same(main.MovementContext, mc)) return;
+            mountShift = false;
+            if (!Settings.TurnAroundEye || !Settings.Active) return; // switched off: the game's own way
             Camera cam = Camera.main;
-            if (mc == null || main == null || cam == null || !GameObj.Same(main.MovementContext, mc) || !main.IsInPronePose) return;
+            if (cam == null || !main.IsInPronePose) return;
+            if (!mc.CanWalk) return; // held (barbed wire...): the game calls off a mount that would move the body
             EFT.WeaponMounting.PlayerMountingPointData data = mc.PlayerMountingPointData;
             if (data == null) return;
             float turn = YawDiff(Yaw(mc.TransformRotation), Yaw(data.TargetBodyRotation));
@@ -876,8 +934,102 @@ namespace ScopeHandjob
             Vector3 eye = cam.transform.position, body = mc.TransformPosition;
             Vector3 swung = eye + Quaternion.AngleAxis(turn, Vector3.up) * (body - eye);
             Vector3 shift = new Vector3(swung.x - body.x, 0f, swung.z - body.z); // flat: the height stays the game's
-            data._PlayerTargetPos_k__BackingField = data.PlayerTargetPos + shift;
+            // From the body, not on top of the target there is: another Scope Handjob beside this one may have moved it too.
+            data._PlayerTargetPos_k__BackingField = new Vector3(body.x + shift.x, data.PlayerTargetPos.y, body.z + shift.z);
+            StartMountShift(body);
             Log($"mount: turning the body {turn:+0;-0} deg about the eye, not the hips: body target moved {Offset(mc.TransformRotation, shift)}");
+        }
+
+        // Mounts called off half-way (user 2026-12-26, hideout, both versions: "not every mount goes through, the hand pulls
+        // back"). The game gives the body CurrentApproachTime (0.2 s lying down) to get to PlayerTargetPos and calls the mount
+        // off when it ends more than 0.089 m (0.008 m2) away. Its own target lying down is where the body already is, so that
+        // never happens; ours is up to 0.3 m to the side, and the body goes at most 0.28 m in 0.2 s (raid test): with the dev
+        // and the public build both installed each moved the target, 0.57 m, and mounts from 17 deg on were called off. One
+        // build alone: 2 of 8 on open floor (something low beside the body), the others 73-84 mm short at 30 deg; the game
+        // without the mod 16 of 16. So the target now follows what the body really can do: it never costs the mount, at
+        // worst the body turns a little less about the eye.
+        private const float MountReach = 0.08f; // m, inside the game's 0.089
+        private const float MountSettle = 0.3f; // s
+        private static bool mountShift;         // the body is on its way to a target we moved
+        private static Vector3 mountShiftFrom;
+        private static float mountShiftDone;    // the game's progress (0 - 1) at the last step
+        private static float mountShiftRest;    // s since the body got there
+        private static bool mountShiftShort;    // Debug Log: told
+
+        private static void StartMountShift(Vector3 from)
+        {
+            mountShift = true;
+            mountShiftShort = false;
+            mountShiftFrom = from;
+            mountShiftDone = mountShiftRest = 0f;
+        }
+
+        /// <summary>The vector, no longer than this (5.0 has no Vector3.ClampMagnitude).</summary>
+        private static Vector3 AtMost(Vector3 v, float length)
+        {
+            float now = v.magnitude;
+            return now > length ? v * (length / now) : v;
+        }
+
+        /// <summary>An error in the two mounting hooks: this mount goes on as the game does it.</summary>
+        internal static void MountFault(Exception error)
+        {
+            mountShift = false;
+            mountErrors.Fault(error);
+        }
+
+        /// <summary>IdleWeaponMountingState.ManualAnimatorMoveUpdate prefix, every step while a gun is mounted.</summary>
+        internal static void KeepMount(MovementContext mc, float deltaTime)
+        {
+            if (!mountShift) return;
+            Player main = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance.MainPlayer : null;
+            if (main == null || mc == null || !GameObj.Same(main.MovementContext, mc)) return;
+            EFT.WeaponMounting.PlayerMountingPointData data = mc.PlayerMountingPointData;
+            float done = data != null ? data.TransitionProgress : 0f, time = data != null ? data.CurrentApproachTime : 0f;
+            if (data == null || time <= 0f)
+            {
+                mountShift = false;
+                return;
+            }
+            if (!data.TransitionMounting)
+            {
+                // Mounted. What stands beside the body pushes it back out over the next steps (70 mm in the raid test), and the
+                // game takes a body off its target for one pulled away: where it comes to rest is its place.
+                mountShiftRest += deltaTime;
+                if (mountShiftRest > MountSettle) mountShift = false;
+                else data._PlayerTargetPos_k__BackingField = mc.TransformPosition;
+                return;
+            }
+            if (done < mountShiftDone)
+            {
+                mountShift = false; // on the way out already
+                return;
+            }
+            Vector3 body = mc.TransformPosition, target = data.PlayerTargetPos;
+            Vector3 way = target - mountShiftFrom, went = body - mountShiftFrom;
+            way.y = went.y = 0f;
+            // Behind where the last step wanted it, by more than it goes in a step: something is in the way, or it is asked
+            // to go faster than it can. From here on it is asked to go as fast as it has been going.
+            float behind = (way * done - went).magnitude;
+            if (done > 0f && behind > Mathf.Max(0.02f, way.magnitude * (done - mountShiftDone) * 1.5f))
+            {
+                Vector3 can = AtMost(went / done, way.magnitude);
+                if (!mountShiftShort)
+                {
+                    mountShiftShort = true;
+                    Log($"mount: the body is {behind * 1000f:0} mm behind on its way ({done * 100f:0}% of the time), it goes {can.magnitude * 1000f:0} mm instead of {way.magnitude * 1000f:0}");
+                }
+                way = can;
+            }
+            target = mountShiftFrom + way;
+            // This step decides whether the mount holds: the rest of the way in one step, as far as the game allows.
+            Vector3 rest = target - body;
+            rest.y = 0f;
+            if (time * done + deltaTime * Time.timeScale >= time * 0.999f) rest = AtMost(rest, MountReach);
+            target = body + rest;
+            target.y = body.y; // the game puts the body at the target's height: the ground here, not where it lay before
+            data._PlayerTargetPos_k__BackingField = target;
+            mountShiftDone = done;
         }
 
         private static string EyeReport() => "";

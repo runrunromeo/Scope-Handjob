@@ -153,6 +153,7 @@ namespace ScopeHandjob
         /// </summary>
         internal static void AfterKnobRotate(ScopeZoomHandler z)
         {
+            if (ringErrors.Off) return;
             try
             {
                 if (z == null || z.ScopeSwitcher == null || z.StartPivot == null || z.EndPivot == null) return;
@@ -168,10 +169,11 @@ namespace ScopeHandjob
             }
             catch (Exception error)
             {
-                Log("ring turn scale not applied: " + error.Message);
+                ringErrors.Fault(error); // the game's own ring turn
             }
         }
 
+        private static readonly ErrorGate knobErrors = new ErrorGate("turning the zoom ring"), ringErrors = new ErrorGate("the ring turn scale");
         private static readonly System.Collections.Generic.HashSet<int> knobsPlaced = new System.Collections.Generic.HashSet<int>();
 
         /// <summary>
@@ -180,12 +182,19 @@ namespace ScopeHandjob
         /// </summary>
         internal static void PlaceKnobOnce(ScopeZoomHandler z)
         {
-            if (z == null) return;
-            int id = z.GetInstanceID();
-            if (knobsPlaced.Contains(id)) return;
-            if (knobsPlaced.Count > 64) knobsPlaced.Clear();
-            knobsPlaced.Add(id);
-            if (knobScaleSwitched || Mathf.Abs(KnobScaleFor(z) - 1f) >= 0.001f) RefreshKnob(z);
+            if (z == null || ringErrors.Off) return;
+            try
+            {
+                int id = z.GetInstanceID();
+                if (knobsPlaced.Contains(id)) return;
+                if (knobsPlaced.Count > 64) knobsPlaced.Clear();
+                knobsPlaced.Add(id);
+                if (knobScaleSwitched || Mathf.Abs(KnobScaleFor(z) - 1f) >= 0.001f) RefreshKnob(z);
+            }
+            catch (Exception error)
+            {
+                ringErrors.Fault(error);
+            }
         }
 
         private static bool knobScaleSwitched; // "Turn In Strokes" changed this session: rings already placed may sit scaled
@@ -260,8 +269,8 @@ namespace ScopeHandjob
             }
             catch (Exception error)
             {
-                Plugin.Log.LogError(Plugin.LogTag + " knob control failed, knob left to the game: " + error);
-                strokes = false;
+                strokes = false; // the knob is the game's for this move
+                knobErrors.Fault(error);
             }
         }
 

@@ -238,7 +238,23 @@ namespace ScopeHandjob
         private static bool MustWait(Player p) =>
             !replayingHeld && Settings.Active && phase != Phase.Idle && player != null && p == player && side == HandSide.Left;
 
+        private static readonly ErrorGate holdErrors = new ErrorGate("holding a game command", true);
+
         private static bool Hold(string what, System.Action replay)
+        {
+            try
+            {
+                return HoldNow(what, replay);
+            }
+            catch (System.Exception error)
+            {
+                LetHandGo();
+                holdErrors.Fault(error);
+                return false; // the game does it now
+            }
+        }
+
+        private static bool HoldNow(string what, System.Action replay)
         {
             if (held.Count >= HeldMax) return false;
             if (held.Count == 0)
@@ -332,7 +348,7 @@ namespace ScopeHandjob
         {
             mwok = gripRelease = gripAimed = scrolledThisMove = firingLogged = false;
             wroteTarget = false;
-            mountLiftLogged = false;
+            mountLiftLogged = mountMove = mountFollowed = mountLeft = false;
             turnedThisGrip = false;
             lastZoomInput = Time.time;
         }

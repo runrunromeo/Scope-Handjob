@@ -247,6 +247,59 @@ namespace ScopeHandjob
             return w.Amount;
         }
 
+        private static readonly ErrorGate tickErrors = new ErrorGate("the hand queue", true);
+
+        /// <summary>Plugin.Update, every frame.</summary>
+        internal static void Tick()
+        {
+            if (tickErrors.Off) return;
+            try
+            {
+                TickHeldCommands(); // reload / check / door commands held until the hand was back
+                TickQueue(); // left-hand queue shared with the other Handjob mods
+                TickReleaseKey(); // Release Hand From Ring Key (double tap)
+            }
+            catch (System.Exception error)
+            {
+                foreach (Waiting w in waiting) HandQueue.Leave(w.Ticket); // whatever waited is what failed: not tried again
+                waiting.Clear();
+                held.Clear();
+                tickErrors.Fault(error);
+            }
+        }
+
+        /// <summary>
+        /// After an error: the hand off and its move over, whatever state it was in. A sight change that waited for the hand
+        /// goes to the game now, so the key still does its work.
+        /// </summary>
+        private static void LetHandGo()
+        {
+            try
+            {
+                if (pendingStates != null) ApplyHeldMode();
+            }
+            catch (System.Exception)
+            {
+                pendingStates = null;
+            }
+            try
+            {
+                Stop();
+            }
+            catch (System.Exception)
+            {
+                phase = Phase.Idle; // the next move starts afresh
+            }
+            try
+            {
+                RestoreLeftGoal(); // the elbow is the game's again
+            }
+            catch (System.Exception)
+            {
+                leftGoal = null;
+            }
+        }
+
         /// <summary>Plugin.Update, every frame: heartbeats, waiting requests dropped or started when their turn comes.</summary>
         internal static void TickQueue()
         {

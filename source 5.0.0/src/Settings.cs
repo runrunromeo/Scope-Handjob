@@ -116,7 +116,7 @@ namespace ScopeHandjob
 
         /// <summary>The mod works now: Enabled, (public release) Scope Handjob Dev is not installed and switched on too, and
         /// PiP Disabler is not installed and switched on.</summary>
-        internal static bool Active => Enabled.Value && !OtherBuildActive() && !PipDisablerActive();
+        internal static bool Active => Enabled.Value && !ErrorGate.GaveUp && !OtherBuildActive() && !PipDisablerActive();
 
         // PiP Disabler (com.fiodor.pipdisabler) replaces the scope picture with a zoomed main camera, so the hand on the scope
         // shows up in the view and covers the reticle. While it is installed and its "Mod Enabled" is on, this mod stands

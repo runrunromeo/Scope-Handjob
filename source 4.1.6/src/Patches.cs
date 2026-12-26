@@ -53,8 +53,15 @@ namespace ScopeHandjob
             HandDriver.InstallReticleCover(harmony);
             // Mounting lying down turns the body about the eye, not the hips (optional: a missing method only loses it).
             MethodBase mountSetData = AccessTools.Method(typeof(EFT.WeaponMounting.PlayerMountingPointData), "SetData");
-            if (mountSetData != null) harmony.Patch(mountSetData, prefix: new HarmonyMethod(typeof(Patches), nameof(MountSetDataPrefix)));
-            else Plugin.Log.LogWarning(Plugin.LogTag + " PlayerMountingPointData.SetData not found, the body turns the game's way when mounting");
+            // Late: after a public 1.4.6 beside the dev build, which moves the target even when switched off. Without the step
+            // hook a blocked body would cost the mount, so both or none.
+            MethodBase mountStep = AccessTools.Method(typeof(EFT.WeaponMountingStates.IdleWeaponMountingState), "ManualAnimatorMoveUpdate");
+            if (mountSetData != null && mountStep != null)
+            {
+                harmony.Patch(mountStep, prefix: new HarmonyMethod(typeof(Patches), nameof(MountStepPrefix)));
+                harmony.Patch(mountSetData, prefix: new HarmonyMethod(typeof(Patches), nameof(MountSetDataPrefix)) { priority = Priority.VeryLow });
+            }
+            else Plugin.Log.LogWarning(Plugin.LogTag + " the game's mounting methods were not found, the body turns the game's way when mounting");
             // Reload / magazine check / chamber check wait while the hand is out (1.3.0; doors etc.: InstallInteractionHolds).
             MethodBase translate = AccessTools.Method(typeof(GamePlayerOwner), "TranslateCommand", new[] { typeof(EFT.InputSystem.ECommand) });
             if (translate != null) harmony.Patch(translate, prefix: new HarmonyMethod(typeof(Patches), nameof(TranslateCommandPrefix)));
@@ -141,14 +148,16 @@ namespace ScopeHandjob
         /// <summary>Only steps in when the sight's Zooms list is too short for its mode; otherwise the game's own code runs.</summary>
         private static bool OpticZoomPrefix(SightComponent __instance, ref float __result)
         {
+            if (zoomListErrors.Off) return true;
             try
             {
                 if (!ScopeTargets.ShortZoomList(__instance, out float zoom)) return true;
                 __result = zoom;
                 return false;
             }
-            catch
+            catch (Exception error)
             {
+                zoomListErrors.Fault(error);
                 return true;
             }
         }
@@ -242,6 +251,7 @@ namespace ScopeHandjob
         // Change-sight key: decided once, in the outermost override (EFT's ClientFirearmController sends the packet after
         // calling base; Fika may override too); the inner calls down to base go through.
         private static int aimChangeDepth;
+        private static readonly ErrorGate aimErrors = new ErrorGate("the change sight key"), zoomListErrors = new ErrorGate("the short zoom list guard");
         private static readonly System.Collections.Generic.Stack<bool> aimChangeWent = new System.Collections.Generic.Stack<bool>();
 
         private static bool AimChangePrefix(Player.FirearmController __instance)
@@ -256,7 +266,7 @@ namespace ScopeHandjob
             {
                 go = true;
                 aimChangeDepth++;
-                Plugin.Log.LogWarning(Plugin.LogTag + " change sight check failed, vanilla: " + error.Message);
+                aimErrors.Fault(error); // the game's own change
             }
             finally
             {
@@ -304,40 +314,55 @@ namespace ScopeHandjob
             return !HandDriver.SkipZoomSnap(__instance);
         }
 
-        private static bool elbowErrorLogged;
+        private static readonly ErrorGate elbowErrors = new ErrorGate("elbow smoothing"), armErrors = new ErrorGate("the arm step", true);
 
         private static void AdjustElbowsPostfix(Player __instance)
         {
-            try
+            if (!elbowErrors.Off) try
             {
                 HandDriver.AfterAdjustElbows(__instance);
                 HandDriver.ElbowDownForEye(__instance); // mounted, shoulder near the eye: the elbow goes down
             }
             catch (Exception error)
             {
-                if (!elbowErrorLogged) Plugin.Log.LogError(Plugin.LogTag + " elbow smoothing failed, elbow left to the game: " + error.Message);
-                elbowErrorLogged = true;
+                elbowErrors.Fault(error); // elbow left to the game
             }
             HandDriver.LeftElbow(__instance); // elbow and shoulder give way for the wrist (src/LeftElbow.cs), catches its own errors
         }
 
         private static void IkProcessPrefix(Player __instance, float distance2Camera)
         {
-            HandDriver.UndoLeftShoulder(__instance);
-            HandDriver.BeforeIk(__instance, distance2Camera);
+            if (armErrors.Off) return;
+            try
+            {
+                HandDriver.UndoLeftShoulder(__instance);
+                HandDriver.BeforeIk(__instance, distance2Camera);
+            }
+            catch (Exception error) { armErrors.Fault(error); }
         }
 
         private static void IkApplyCoverPostfix(Player __instance)
         {
-            HandDriver.AfterArms(__instance); // the elbow's goal back (src/LeftElbow.cs)
-            HandDriver.UpdateReticleCover(__instance); // catches its own errors (switches itself off)
+            if (armErrors.Off) return;
+            try
+            {
+                HandDriver.AfterArms(__instance); // the elbow's goal back (src/LeftElbow.cs)
+                HandDriver.UpdateReticleCover(__instance); // catches its own errors (switches itself off)
+            }
+            catch (Exception error) { armErrors.Fault(error); }
         }
 
         private static void MountSetDataPrefix(EFT.WeaponMounting.PlayerMountingPointData __instance, ref UnityEngine.Vector3 playerTargetPos,
             UnityEngine.Quaternion targetBodyRotation)
         {
             try { HandDriver.BeforeMountSetData(__instance, ref playerTargetPos, targetBodyRotation); }
-            catch (Exception error) { Plugin.Log.LogWarning(Plugin.LogTag + " mount turn about the eye failed: " + error.Message); }
+            catch (Exception error) { HandDriver.MountFault(error); }
+        }
+
+        private static void MountStepPrefix(EFT.WeaponMountingStates.IdleWeaponMountingState __instance, float __0)
+        {
+            try { HandDriver.KeepMount(__instance.MovementContext, __0); }
+            catch (Exception error) { HandDriver.MountFault(error); }
         }
     }
 }

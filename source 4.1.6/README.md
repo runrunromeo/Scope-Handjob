@@ -33,6 +33,7 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 | `src/ThumbLever.cs` | Small levers worked by the thumb alone: notch by notch, then all the way back (Walther MRS, SUSAT). |
 | `src/KnobStrokes.cs` | Mouse-wheel strokes and regrips on a zoom knob, and the mode key's quick twist (or turn in strokes). |
 | `src/HandTurns.cs` | Whose turn the left hand is: waits for the game's own hand actions and for other mods, keeps waiting presses. |
+| `src/ErrorGate.cs` | Errors that come back every frame: logged a few times, then that part (or the whole mod) switches itself off. |
 | `src/HandQueue.cs` | The left-hand queue shared with other mods (first come, first served; same copy in each mod). |
 | `src/PressQueue.cs` | Repeated mode-key presses: at most 4 a second, each one done by the hand. |
 | `src/ScopeTargets.cs` | Finds the part the hand goes to: knob, lever, flip magnifier, or a button on the body. |

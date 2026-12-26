@@ -21,7 +21,7 @@ client plugin, for **SPT 5.0.0**. The SPT 4.1.6 build has its own folder next to
 | File | What it does |
 |---|---|
 | `src/Patches.cs` | The hooks into the game: zoom input, mode key, change-sight key, scope-state snap, hand IK. |
-| `src/Arms.cs` | Where the hand gets its place each frame: SPT 5.0 solves all players' arms together at the end of the frame. |
+| `src/Arms.cs`, `src/FrameGate.cs` | Where the hand gets its place, once a frame: SPT 5.0 solves arms in one shared step, which it runs again for every bot. |
 | `src/HandDriver.cs` | Moves the left hand: reach, hold or act, return. Holds zoom and mode changes until the hand is there. |
 | `src/HandDriver.Path.cs` | The hand's way between the handguard and the scope: round the gun's side, not through it. |
 | `src/HandDriver.Grip.cs` | Holding the zoom ring (whole range in one wrist turn), Hardcore Mode's smarter regrips, when the hand lets go, and reloads / checks / doors waiting for the hand. |
@@ -31,6 +31,7 @@ client plugin, for **SPT 5.0.0**. The SPT 4.1.6 build has its own folder next to
 | `src/ThumbLever.cs` | Small levers worked by the thumb alone: notch by notch, then all the way back (Walther MRS, SUSAT). |
 | `src/KnobStrokes.cs` | Mouse-wheel strokes and regrips on a zoom knob, and the mode key's quick twist (or turn in strokes). |
 | `src/HandTurns.cs` | Whose turn the left hand is: waits for the game's own hand actions and for other mods, keeps waiting presses. |
+| `src/ErrorGate.cs` | Errors that come back every frame: logged a few times, then that part (or the whole mod) switches itself off. |
 | `src/HandQueue.cs` | The left-hand queue shared with other mods (first come, first served; same copy in each mod). |
 | `src/PressQueue.cs` | Repeated mode-key presses: at most 4 a second, each one done by the hand. |
 | `src/ScopeTargets.cs` | Finds the part the hand goes to: knob, lever, flip magnifier, or a button on the body. |

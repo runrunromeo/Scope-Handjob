@@ -38,7 +38,9 @@ namespace ScopeHandjob
             // The hand itself, its elbow, and the reticle it covers: once a frame, right before / after the arms are solved.
             Need(new ArmsPatch());
             // Mounting lying down turns the body about the eye, not the hips.
-            Try(new MountTargetPatch(), "the body turns the game's way when mounting");
+            // Without the second hook a blocked body would cost the mount, so the first one goes in only with it.
+            if (Try(new MountStepPatch(), "the body turns the game's way when mounting"))
+                Try(new MountTargetPatch(), "the body turns the game's way when mounting");
             // Reload / magazine check / chamber check wait while the hand is out (1.3.0; doors etc.: InstallInteractionHolds).
             Try(new TranslateCommandPatch(), "reload / check commands will not wait for the hand");
         }
@@ -261,6 +263,7 @@ namespace ScopeHandjob
         // Change-sight key: decided once, in the outermost override (EFT's ClientFirearmController sends the packet after
         // calling base; Fika may override too); the inner calls down to base go through.
         private static int aimChangeDepth;
+        private static readonly ErrorGate aimErrors = new ErrorGate("the change sight key"), zoomListErrors = new ErrorGate("the short zoom list guard");
         private static readonly Stack<bool> aimChangeWent = new Stack<bool>();
 
         [IgnoreAutoPatch]
@@ -285,7 +288,7 @@ namespace ScopeHandjob
                 {
                     go = true;
                     aimChangeDepth++;
-                    Plugin.Log.LogWarning(Plugin.LogTag + " change sight check failed, vanilla: " + error.Message);
+                    aimErrors.Fault(error); // the game's own change
                 }
                 finally
                 {
@@ -328,14 +331,16 @@ namespace ScopeHandjob
             [PatchPrefix]
             private static bool Prefix(SightComponent __instance, ref float __result)
             {
+                if (zoomListErrors.Off) return true;
                 try
                 {
                     if (!ScopeTargets.ShortZoomList(__instance, out float zoom)) return true;
                     __result = zoom;
                     return false;
                 }
-                catch
+                catch (Exception error)
                 {
+                    zoomListErrors.Fault(error);
                     return true;
                 }
             }
@@ -343,8 +348,8 @@ namespace ScopeHandjob
 
         /// <summary>
         /// 4.1.6 solved each player's arms inside its own VisualPass (IkProcess, AdjustElbows, IkApply). 5.0 only queues the
-        /// players there and solves all of them together at the end of the last player's LateUpdate, still before the picture
-        /// is squashed for the FOV setting. So one hook, once a frame, whatever the number of bots (src/Arms.cs).
+        /// players there and solves what is queued at the end of every player's LateUpdate, still before the picture is squashed
+        /// for the FOV setting. So this runs once for you and once more for every bot: src/Arms.cs lets one a frame through.
         /// </summary>
         private sealed class ArmsPatch : ModulePatch
         {
@@ -363,14 +368,29 @@ namespace ScopeHandjob
             protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(EFT.WeaponMounting.WeaponMountingComponent),
                 nameof(EFT.WeaponMounting.WeaponMountingComponent.TrySetPlayerMountingPointData));
 
-            [PatchPostfix]
+            // Late: after a public 1.4.6 beside the dev build, which moves the target even when switched off.
+            [PatchPostfix, HarmonyPriority(Priority.VeryLow)]
             private static void Postfix(EFT.WeaponMounting.WeaponMountingComponent __instance, bool __result)
             {
                 if (!__result) return; // no mount
                 try { HandDriver.TurnMountAboutEye(__instance._movementContext); }
-                catch (Exception error) { Plugin.Log.LogWarning(Plugin.LogTag + " mount turn about the eye failed: " + error.Message); }
+                catch (Exception error) { HandDriver.MountFault(error); }
             }
         }
+
+        private sealed class MountStepPatch : ModulePatch
+        {
+            protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(EFT.WeaponMountingStates.IdleWeaponMountingState),
+                nameof(EFT.WeaponMountingStates.IdleWeaponMountingState.ManualAnimatorMoveUpdate));
+
+            [PatchPrefix]
+            private static void Prefix(EFT.WeaponMountingStates.IdleWeaponMountingState __instance, float __0)
+            {
+                try { HandDriver.KeepMount(__instance.MovementContext, __0); }
+                catch (Exception error) { HandDriver.MountFault(error); }
+            }
+        }
+
         private sealed class TranslateCommandPatch : ModulePatch
         {
             protected override MethodBase GetTargetMethod() =>

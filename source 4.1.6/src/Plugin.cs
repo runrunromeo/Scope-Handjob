@@ -11,7 +11,7 @@ namespace ScopeHandjob
         // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.6";
+        public const string Version = "1.4.7";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static ManualLogSource Log;
@@ -45,9 +45,7 @@ namespace ScopeHandjob
         {
             StanceSupport.Tick();
             ScopeScreens.Tick();
-            HandDriver.TickHeldCommands(); // reload / check / door commands held until the hand was back
-            HandDriver.TickQueue(); // left-hand queue shared with the other Handjob mods
-            HandDriver.TickReleaseKey(); // Release Hand From Ring Key (double tap)
+            HandDriver.Tick(); // held commands, the hand queue, the release key
         }
     }
 }

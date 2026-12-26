@@ -44,7 +44,7 @@ namespace ScopeHandjob
         private static bool leftElbowOut;              // leftElbowTurn and leftBack are this move's
         private static float leftElbowTurn;            // where the elbow is on its circle with the hand on the part (degrees)
         private static float leftBack, leftBackWant;   // how far the shoulder is drawn back with the hand on the part (m); not forward again before going home
-        private static bool leftElbowErrorLogged;
+        private static readonly ErrorGate leftElbowErrors = new ErrorGate("the left elbow");
         private static Transform leftGoal;             // moved for this one solve, put back after it
         private static Vector3 leftGoalLocal;
         private static IKSolverLimb leftGoalSolver;
@@ -75,7 +75,7 @@ namespace ScopeHandjob
         {
             RestoreLeftGoal();
             if (phase == Phase.Idle || p != player || side != HandSide.Left || Settings.LeftWristBend >= 89.5f || // 90 = the game's arm
-                p.MovementContext == null || p.MovementContext.IsInMountedState) // mounted: LeanShoulder, ElbowDownForEye
+                p.MovementContext == null || mountShare >= 1f || leftElbowErrors.Off) // mounted: LeanShoulder, ElbowDownForEye
             {
                 leftElbowOut = false;
                 return;
@@ -116,7 +116,7 @@ namespace ScopeHandjob
                 leftElbowTurn += Mathf.Clamp(Mathf.DeltaAngle(leftElbowTurn, want), -LeftElbowTurnSpeed * Time.deltaTime, LeftElbowTurnSpeed * Time.deltaTime);
 
                 // The shoulder, by its share of the move, as far as the arm still reaches the hand.
-                float share = Ease(weight), draw = leftBack * share;
+                float share = Ease(weight) * (1f - Ease(mountShare)), draw = leftBack * share; // just off the mount: takes over bit by bit
                 if (collar != null && draw > 0.0002f)
                 {
                     float limit = Mathf.Max((upper + lower) * 0.95f, Vector3.Distance(shoulder, bonePosition));
@@ -146,8 +146,7 @@ namespace ScopeHandjob
             catch (Exception error)
             {
                 RestoreLeftGoal();
-                if (!leftElbowErrorLogged) Plugin.Log.LogError(Plugin.LogTag + " left elbow left to the game: " + error);
-                leftElbowErrorLogged = true;
+                leftElbowErrors.Fault(error); // left to the game
             }
         }
 

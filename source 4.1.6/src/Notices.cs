@@ -36,6 +36,7 @@ namespace ScopeHandjob
         };
 
         private static float wallShownAt = -10f;
+        private static readonly ErrorGate noticeErrors = new ErrorGate("showing a notice");
 
         /// <summary>The wall notice, at most once every 2 s (a scroll sends many ticks).</summary>
         internal static void WallRefused()
@@ -75,7 +76,7 @@ namespace ScopeHandjob
             }
             catch (Exception error)
             {
-                Plugin.Log.LogWarning(Plugin.LogTag + " notice not shown: " + error.Message);
+                noticeErrors.Fault(error);
             }
         }
     }
