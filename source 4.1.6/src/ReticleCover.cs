@@ -13,6 +13,9 @@ namespace ScopeHandjob
     /// reticle AGAIN in its last image pass (SSAAPropagator.FillCommandBuffer: CommandBuffer.DrawRenderer of its
     /// _collimatorRenderer, after the whole scene, ignoring renderer.enabled / active); not aiming, the reticle's own
     /// renderer (CW FX/Collimator, overlay queue) draws over the hand too.
+    /// Since 2026-12-27 the arm covers the aimed reticle point by point in that last pass (src/ReticleDepth.cs). The rest of this
+    /// file (all or nothing) is for the red dots that draw themselves, for a swinging magnifier's housing, and for the aimed one
+    /// should the point by point way not be there:
     /// While our hand moves, after the arm is solved (Player.IkApply postfix): the line from the eye to each reticle on the
     /// gun is tested against the hand (palm and finger bones as capsules). Blocked: that reticle's renderer is off and the
     /// last pass skips it this frame. Clear: back at once. Nothing is scaled or moved; the hand idle = never touched.
@@ -28,26 +31,38 @@ namespace ScopeHandjob
         private struct CoverSegment
         {
             internal Transform From, To;
-            internal bool Palm, Tip, Wrist;
+            internal bool Palm, Tip, Wrist, Thumb;
+            internal Vector3 Along; // thumb tip: the way it goes on past its last joint, in that joint's own space
         }
 
         /// <summary>A segment's radius now (sliders change it live).</summary>
-        private static float CoverRadius(CoverSegment seg) => seg.Wrist ? CoverWristRadius : seg.Palm ? CoverPalmRadius : CoverFingerRadius;
+        private static float CoverRadius(CoverSegment seg) => seg.Wrist ? CoverWristRadius : seg.Palm ? CoverPalmRadius : seg.Thumb && seg.Tip ? Settings.CoverThumb : CoverFingerRadius;
 
         private static readonly List<CoverSegment> coverBones = new List<CoverSegment>();
         private static readonly Dictionary<MeshRenderer, bool> coverWasOn = new Dictionary<MeshRenderer, bool>();
         private static readonly HashSet<Renderer> coveredNow = new HashSet<Renderer>();
+        private static readonly HashSet<Renderer> housedNow = new HashSet<Renderer>(); // of these: behind the magnifier's housing, not the hand
         private static Transform coverHand, coverWeapon;
         private static CollimatorSight[] coverSights;
-        private static bool coverBroken, coverLogged;
+        private static bool coverLogged;
+        private static readonly ErrorGate coverErrors = new ErrorGate("the hand covering reticles");
 
-        /// <summary>The last image pass (SSAAPropagator) should skip this reticle this frame.</summary>
+        /// <summary>Our hand is on its way or at work, and it covers reticles.</summary>
+        internal static bool HandOut => phase != Phase.Idle && !coverErrors.Off;
+
+        internal static Player Owner => player;
+
+        internal static void NotePartialReticle()
+        {
+        }
+
+        /// <summary>All or nothing: this reticle is under the hand (or behind the housing) this frame.</summary>
         internal static bool ReticleCovered(Renderer r) => r != null && coveredNow.Contains(r);
 
         /// <summary>Player.IkApply postfix: the hand bones are where they will be drawn.</summary>
         internal static void UpdateReticleCover(Player p)
         {
-            if (coverBroken || p == null) return;
+            if (coverErrors.Off || p == null) return;
             try
             {
                 if (p.IsYourPlayer)
@@ -108,10 +123,11 @@ namespace ScopeHandjob
                     if (blocked)
                     {
                         coveredThisMove = true;
+                        if (hit.Housing) housedNow.Add(r); else housedNow.Remove(r);
                         if (coveredNow.Add(r) && !coverLogged)
                         {
                             coverLogged = true;
-                            Log($"{(hit.Housing ? "the magnifier's housing" : "the hand")} covers the reticle {r.name}: not drawn while covered");
+                            Log($"{(hit.Housing ? "the magnifier's housing" : "the hand")} covers the reticle {r.name}");
                         }
                         // Remember the game's own state. A reticle the game switches on only after we covered it (HHS-1
                         // 3x -> 1x: the 1x mode comes on as the flip ends, its renderer a frame later) shows up here as
@@ -129,9 +145,8 @@ namespace ScopeHandjob
             }
             catch (Exception error)
             {
-                coverBroken = true;
                 EndReticleCover();
-                Plugin.Log.LogWarning(Plugin.LogTag + " the hand covering reticles switched off: " + error.Message);
+                coverErrors.Fault(error); // the reticle shows over the hand this time
             }
         }
 
@@ -154,7 +169,7 @@ namespace ScopeHandjob
                 bool last = true;
                 for (int i = 0; i < b.childCount; i++)
                     if (IsDigit(b.GetChild(i))) { last = false; break; }
-                if (last && !fromPalm) coverBones.Add(new CoverSegment { From = parent, To = b, Tip = true });
+                if (last && !fromPalm) coverBones.Add(new CoverSegment { From = parent, To = b, Tip = true, Thumb = IsThumb(b), Along = b.localPosition.normalized });
             }
         }
 
@@ -171,6 +186,8 @@ namespace ScopeHandjob
         }
 
         private static bool IsDigit(Transform t) => t.name.IndexOf("Digit", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static bool IsThumb(Transform t) => t.name.IndexOf("Digit1", StringComparison.OrdinalIgnoreCase) >= 0; // 1 = thumb ... 5 = little finger
 
         /// <summary>What blocked a line: which hand segment, how close, where along the line (dev log).</summary>
         private struct CoverHit
@@ -192,9 +209,10 @@ namespace ScopeHandjob
                 Vector3 a = seg.From.position, b = seg.To.position;
                 if (seg.Tip)
                 {
-                    Vector3 dir = (b - a).normalized; // last finger joint: the finger goes on past the bone
+                    // last finger joint: the finger goes on past the bone, the thumb the way its own last joint is bent
+                    Vector3 dir = seg.Thumb ? seg.To.TransformDirection(seg.Along) : (b - a).normalized;
                     a = b;
-                    b += dir * CoverTipLength;
+                    b += dir * (seg.Thumb ? Settings.CoverThumbTip : CoverTipLength);
                 }
                 else if (seg.Wrist) a = Vector3.Lerp(a, b, 0.66f); // only the forearm's last third (wrist), not to the elbow
                 SegmentsClosest(eye, reticle, a, b, out float s, out float dist);
@@ -273,6 +291,7 @@ namespace ScopeHandjob
         private static void UncoverReticle(MeshRenderer r)
         {
             coveredNow.Remove(r);
+            housedNow.Remove(r);
             if (!coverWasOn.TryGetValue(r, out bool on)) return;
             coverWasOn.Remove(r);
             if (r != null) r.enabled = on;
@@ -323,13 +342,24 @@ namespace ScopeHandjob
             return ssaaProp?.GetValue(ssaa);
         }
 
+        /// <summary>
+        /// The parts of the sight the gun is aimed with; null when there is none. While a gun comes into the hands (raid start,
+        /// weapon change) the game's list of sights is empty for a moment, and its CurrentScope fails then (his log, 2026-12-26).
+        /// </summary>
+        private static ScopePrefabCache AimedCache(Player p)
+        {
+            var pwa = p.ProceduralWeaponAnimation;
+            if (pwa == null || pwa.ScopeAimTransforms == null || pwa.ScopeAimTransforms.Count == 0) return null;
+            return pwa.CurrentScope?.ScopePrefabCache;
+        }
+
         /// <summary>The aimed scope's active red dot reticle (null: not aiming, or a magnified mode).</summary>
         private static CollimatorSight AimedReticle(Player p, out string why)
         {
             why = null;
             if (!(p.HandsController is Player.FirearmController fc)) { why = "no gun"; return null; }
             if (!fc.IsAiming) { why = "not aiming"; return null; }
-            ScopePrefabCache cache = p.ProceduralWeaponAnimation?.CurrentScope?.ScopePrefabCache;
+            ScopePrefabCache cache = AimedCache(p);
             if (cache == null) { why = "no aimed scope"; return null; }
             for (int i = 0; i < cache.ModesCount; i++)
             {
@@ -393,6 +423,8 @@ namespace ScopeHandjob
                 handoverLastNote = null;
             }
             coveredNow.Clear();
+            housedNow.Clear();
+            ReticleDepth.Rest();
             if (coverWasOn.Count > 0)
             {
                 foreach (KeyValuePair<MeshRenderer, bool> entry in coverWasOn)
@@ -427,6 +459,7 @@ namespace ScopeHandjob
                 }
                 harmony.Patch(fill, prefix: new HarmonyLib.HarmonyMethod(typeof(HandDriver), nameof(BeforeLastPass)),
                     postfix: new HarmonyLib.HarmonyMethod(typeof(HandDriver), nameof(AfterLastPass)));
+                ReticleDepth.Install(harmony, fill, propagatorCollimator);
             }
             catch (Exception error)
             {
@@ -441,7 +474,7 @@ namespace ScopeHandjob
             try
             {
                 Renderer r = propagatorCollimator.GetValue(__instance) as Renderer;
-                if (!ReticleCovered(r)) return;
+                if (!ReticleCovered(r) || (!housedNow.Contains(r) && ReticleDepth.Ready(player))) return; // the arms go in front of it instead
                 __state = r;
                 propagatorCollimator.SetValue(__instance, null);
             }

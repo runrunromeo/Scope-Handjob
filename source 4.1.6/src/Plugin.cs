@@ -11,7 +11,7 @@ namespace ScopeHandjob
         // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.7";
+        public const string Version = "1.4.8";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static ManualLogSource Log;
@@ -46,6 +46,7 @@ namespace ScopeHandjob
             StanceSupport.Tick();
             ScopeScreens.Tick();
             HandDriver.Tick(); // held commands, the hand queue, the release key
+            Warmup.Tick(); // the first press after a game start without a hitch
         }
     }
 }

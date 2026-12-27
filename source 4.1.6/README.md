@@ -33,6 +33,7 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 | `src/ThumbLever.cs` | Small levers worked by the thumb alone: notch by notch, then all the way back (Walther MRS, SUSAT). |
 | `src/KnobStrokes.cs` | Mouse-wheel strokes and regrips on a zoom knob, and the mode key's quick twist (or turn in strokes). |
 | `src/HandTurns.cs` | Whose turn the left hand is: waits for the game's own hand actions and for other mods, keeps waiting presses. |
+| `src/Warmup.cs` | Gets the mod's code ready a little every frame after the game start, so the first press has no hitch. |
 | `src/ErrorGate.cs` | Errors that come back every frame: logged a few times, then that part (or the whole mod) switches itself off. |
 | `src/HandQueue.cs` | The left-hand queue shared with other mods (first come, first served; same copy in each mod). |
 | `src/PressQueue.cs` | Repeated mode-key presses: at most 4 a second, each one done by the hand. |
@@ -41,6 +42,7 @@ them, for example Unity's `MonoBleedingEdge/lib/mono/4.7.2-api`.
 | `src/ClipOnFlip.cs` | Clip-ons that flip with the change-sight key (the SkeetIR with Make Magnifier Great Again): the hand swings them like a flip magnifier. |
 | `src/FlipSwitch.cs` | Flip magnifiers: the mode and the 1x reticle change at the moment the magnifier's housing crosses your line of sight. |
 | `src/ReticleCover.cs` | The hand or the magnifier covers a red dot / holo reticle while it passes in front of it. |
+| `src/ReticleDepth.cs` | The aimed red dot's reticle is left out only where the hand is in front of it. |
 | `src/Poses.cs`, `src/GripPlan.cs` | The built-in hand poses (`poses.json`) and how a pose is turned into a hand placement. |
 | `src/HandRig.cs` | A copy of the hand's bones, used to pose the fingers through the game's own hand poser. |
 | `src/Hinge.cs`, `src/MeshReader.cs` | How a lever or magnifier swings, worked out from the scope's meshes. |

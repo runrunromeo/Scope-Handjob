@@ -5,7 +5,10 @@ using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using RenderStackStructure.Core;
+using RenderStackStructure.ImageEffects.CrosshairEffectStructure;
 using SPTushonka.Reflection.Patching;
+using UnityEngine;
 using LootMenu = EFT.InteractionContextHelper.__c__DisplayClass14_0;
 
 namespace ScopeHandjob
@@ -37,6 +40,7 @@ namespace ScopeHandjob
             Try(new ScopeScreensPatch(), "thermal / night vision screens stay vanilla");
             // The hand itself, its elbow, and the reticle it covers: once a frame, right before / after the arms are solved.
             Need(new ArmsPatch());
+            Try(new ReticleDrawPatch(), "red dot reticles show through the hand");
             // Mounting lying down turns the body about the eye, not the hips.
             // Without the second hook a blocked body would cost the mount, so the first one goes in only with it.
             if (Try(new MountStepPatch(), "the body turns the game's way when mounting"))
@@ -361,6 +365,34 @@ namespace ScopeHandjob
 
             [PatchPostfix]
             private static void Postfix() => HandDriver.AfterArms();
+        }
+
+        /// <summary>
+        /// The game draws the reticle of the red dot in use over the finished picture, hand included. While our hand moves it is
+        /// drawn only where the arm is not in front of it (src/ReticleDepth.cs).
+        /// Own code (not shared), called by CrosshairEffect.Render; the picture is copied before it, so nothing else is lost, and a
+        /// mod that adds to it afterwards (a postfix) still runs.
+        /// </summary>
+        private sealed class ReticleDrawPatch : ModulePatch
+        {
+            private static readonly ErrorGate errors = new ErrorGate("keeping a covered reticle away");
+
+            protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(CrosshairEffect), nameof(CrosshairEffect.DrawCollimatorCrosshair));
+
+            [PatchPrefix]
+            private static bool Prefix(CrosshairEffect __instance, ImageEffectContext context, Renderer renderer)
+            {
+                if (errors.Off) return true;
+                try
+                {
+                    return HandDriver.DrawReticle(context, __instance._propertyBlock, renderer);
+                }
+                catch (Exception error)
+                {
+                    errors.Fault(error);
+                    return true;
+                }
+            }
         }
 
         private sealed class MountTargetPatch : ModulePatch

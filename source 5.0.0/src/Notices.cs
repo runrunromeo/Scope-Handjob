@@ -68,7 +68,7 @@ namespace ScopeHandjob
             }
         }
 
-        private static void Show(string text)
+        internal static void Show(string text)
         {
             try
             {

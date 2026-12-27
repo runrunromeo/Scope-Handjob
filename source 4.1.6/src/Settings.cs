@@ -62,6 +62,10 @@ namespace ScopeHandjob
         internal static bool Hardcore => HardcoreMode.Value;
         internal static float HoldSeconds => LetGoAfterNoZoom.Value;
 
+        // The thumb's end by its real skin (2026-12-27, Walther MRS: the reticle showed through the thumb pushing the lever; the
+        // skin goes 30 mm past the last joint, 14 mm thick to each side, + 2.5 mm for the reticle's own size). Not a slider.
+        internal const float CoverThumbTip = 0.018f, CoverThumb = 0.0165f;
+
         // The motion values the hand poses were made with (the dev build lets you change them while posing).
         internal static HandSide HandToUse => HandSide.Left;
         internal const float LeverTwistDegrees = 35f;

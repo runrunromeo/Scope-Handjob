@@ -300,6 +300,11 @@ namespace ScopeHandjob
             raw += TakeWaitingZoom(handler);
             // Option: the wheel only zooms while aiming (another mod may use the wheel from the hip).
             if (Settings.WheelOnlyAiming.Value && !Mathf.Approximately(raw, 0f) && !AimingNow()) return 0f;
+            // Somebody else's scope (a bot's): not our business, and it must never wait for the hand.
+            if (!Mathf.Approximately(raw, 0f) && NotOnYourGun(handler))
+            {
+                return raw;
+            }
             if (!Mathf.Approximately(raw, 0f))
             {
                 // Aiming through another sight (e.g. a backup red dot): zoom input is not for this scope.
@@ -385,6 +390,14 @@ namespace ScopeHandjob
             }
             return raw;
         }
+
+        /// <summary>
+        /// The game lets the variable scope of EVERY gun in somebody's hands read your mouse wheel while they are not aiming,
+        /// bots included (Firearms.UpdateModsVisualControllers / SetAiming). Such a scroll used to queue for the hand, so in a
+        /// raid the hand let go of your ring again and again while you scrolled (player report 2026-12-27, 1.2.0 - 1.4.7).
+        /// </summary>
+        private static bool NotOnYourGun(ScopeZoomHandler handler) =>
+            TryGetMainController(out _, out Player.FirearmController fc) && ScopeTargets.OwnerOf(fc.Firearms, handler) == null;
 
         /// <summary>FirearmController.SetScopeMode prefix: false = held until the hand reaches the scope.</summary>
         internal static bool InterceptMode(Player.FirearmController fc, ScopeState[] states)
@@ -1558,7 +1571,6 @@ namespace ScopeHandjob
             try
             {
                 controller.SetScopeMode(states);
-                ArmReticleHandover(); // a red dot mode now: hand its reticle to the game's last pass at once
                 Log("held mode change applied");
                 ForgetPatrolToggle(player);
                 PressShake(player); // the press itself jolts the gun
@@ -1820,6 +1832,36 @@ namespace ScopeHandjob
         /// <summary>The gun is reloading or doing something else with the left hand (anything but idle / firing).</summary>
         private static bool GunNeedsHand() =>
             controller != null && (controller.IsInReloadOperation() || !FreeOperation(controller.CurrentOperation));
+
+        /// <summary>You are in a raid or the hideout with a gun in your hands.</summary>
+        internal static bool GunInHands => TryGetMainController(out _, out _);
+
+        /// <summary>Warmup's last part: what a press asks first, asked once and the answers thrown away. It only reads: no hand, no change.</summary>
+        internal static IEnumerator<bool> LookOnce()
+        {
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(LensDarken).TypeHandle);
+            yield return true;
+            if (!TryGetMainController(out Player p, out Player.FirearmController fc)) yield break;
+            HandFree(p, fc, out _);
+            yield return true;
+            ViewTransform(p);
+            yield return true;
+            var sights = new List<SightModVisualControllers>();
+            EFT.Firearms firearms = fc.Firearms;
+            if (firearms == null) yield break;
+            ScopeTargets.Find(firearms, vc => { sights.Add(vc); return false; });
+            yield return true;
+            foreach (SightModVisualControllers vc in sights)
+            {
+                if (vc == null) continue; // another gun by now
+                ScopeTargets.ZoomOf(vc);
+                yield return true;
+                if (vc == null) continue;
+                ScopeTarget t = ScopeTargets.ForMode(vc);
+                if (t != null) HasHandFor(t);
+                yield return true;
+            }
+        }
 
         private static bool TryGetMainController(out Player p, out Player.FirearmController fc)
         {
