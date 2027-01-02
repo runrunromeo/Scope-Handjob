@@ -1,6 +1,6 @@
 # Scope Handjob
 
-**No more remote-control scopes.** In vanilla Tarkov the magnification, reticle or mode of a scope changes by itself, as if by remote control. With this mod your character's **left hand** reaches up to the scope and works it first: turns the zoom knob, throws the lever, presses the button or flips the magnifier. Then the hand goes back to the handguard.
+**No more remote-control scopes.** In vanilla Tarkov the magnification, reticle or mode of a scope changes by itself, as if by remote control. With this mod your character's **hand** reaches up to the scope and works it first: turns the zoom knob, throws the lever, presses the button or flips the magnifier. Then the hand goes back. On most guns it is the left hand; on a heavy gun the left hand holds the gun up and the **right hand** works the scope.
 
 A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**. Each SPT version has its own zip: take the one for yours.
 
@@ -48,6 +48,14 @@ A BepInEx client mod for **SPT 4.1.6** and **SPT 5.0.0**. Each SPT version has i
   - Aimpoint CS ([WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0)): the thumb flicks the rear lens cover open, and the index finger flicks it shut again.
   - Sights with buttons (thermals, red dots, reticle or palette changes): the hand presses the button, or turns the knob on MARS and Tasco ProPoint.
   - Walther MRS and SUSAT: the thumb alone works the lever or wheel, while the hand stays still. On the MRS it pushes the lever one notch at a time, then pulls it all the way back.
+- **Heavy guns: the right hand works the scope.** A heavy gun needs the left hand to hold it up, so that hand stays on the handguard and pulls the gun into your shoulder, while the right hand leaves the grip and works the scope.
+  - **Which guns:** the ones you could not tactical sprint with in [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul): heavier than 5 kg (with parts, magazine and rounds), longer than 6 inventory cells, or with 30 ergonomics or less. Each Strength level moves the weight and ergonomics limits by 0.75% in your favour. Pistols never count.
+  - **Your own limits:** set them in F12, or keep **Sync With Stance Overhaul** on to use the ones you set in [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) (if you have it).
+  - **Sights worked from the left side of the gun,** or too far forward for the right hand (PSO-1, ELCAN Specter DR, SkeetIR...): the hands change places. The right hand takes the handguard first, then the left hand lets go and works the sight.
+  - **Firing:** pull the trigger while the right hand is away, and it goes back to the grip first (up to 0.3 s), then the shot goes.
+  - **The gun stays steady:** it does not sway while it is pulled into your shoulder. Aiming and stances wait until it comes away again.
+  - **Mounted guns** rest on something, so the left hand works the scope as usual.
+  - **Your choice:** with **Heavy Guns Animation** in F12 you can keep the left hand on every gun, or make heavy guns' scopes work only while the gun is mounted.
 - **Thermal / night vision screens** keep their picture when you are not aiming, like a real powered sight (can be turned off, with its own frame rate limit).
 - **Waits for the hand:** the change happens when the hand gets there, not before.
 - **Stays clear of the gun:** between the handguard and the scope the hand goes round the side of the gun, not through it, and stays close to the gun, never swinging high over the top. On the way back it goes to the handguard straight from where it is.
@@ -100,7 +108,7 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 | | Lever Scope Picture: Darken / Blur | How dark and blurry the picture through a lever scope gets mid-throw. 0 = off. |
 | | Thermal / Night Vision Screen When Not Aiming | On = screen scopes keep their picture when you are not aiming. Off = vanilla. On by default. |
 | | Thermal / Night Vision Screen FPS When Not Aiming | 10 to 90, default 30: how often that picture is redrawn while not aiming. Lower = more frame rate saved. Aiming is never limited. |
-| 2. Timing | Reach / Return Time | How fast the hand goes to the scope and back. Default 0.5 s. |
+| 2. Timing | Reach / Return Time | How fast the hand goes to the scope and back. Default 0.5 s. On flip magnifiers the time follows the distance, so the hand is as fast to a folded one as to one in line. |
 | | Let Go After No Zoom | Seconds without zooming before the hand lets go of the zoom ring (also in the Patrol stance for an obstacle). Default 1 s (3 s before 1.3.1), 0.2 to 10. |
 | | Switch Time | How long one lever throw, button press or magnifier flip takes. |
 | | Regrip Time | How long a regrip on the zoom ring takes (Hardcore Mode). Default 0.4 s. |
@@ -109,6 +117,13 @@ To uninstall, delete the `BepInEx/plugins/ScopeHandjob` folder.
 | 3. [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | Short Stock: Lower To Change Zoom | On = lower the gun to change zoom in Short Stock. Off = no zoom change in Short Stock while not aiming. |
 | 4. Gun Shake | Shake When Hand Moves (Mouse Wheel) / Shake When Hand Presses (Mode Key) / Shake Strength | Turn the jolts on or off and set how strong they are. |
 | 5. Hardcore Immersion | Hardcore Mode | Off = the hand turns the zoom ring's whole range in one wrist turn. On = the ring turns as far as the real one: the hand regrips with the mouse wheel and the zoom key turns it stroke by stroke. Off by default. |
+| | Heavy Guns Animation | How the scope is worked on a heavy gun. **Right Hand** (default) = the right hand works it, or the hands change places. **Left Hand** = the left hand, as on any other gun. **Mounted Only (Left Hand)** = the scope cannot be operated until you mount the gun, then the left hand does it. |
+| 6. Heavy Guns Definition | Sync With Stance Overhaul | Only works with [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) installed: uses the tactical sprint limits you set there, and ignores the settings below. They are only read, never changed. On by default. |
+| | Weight Limit (KG) | A heavier gun is a heavy gun. 4 to 8, default 5. |
+| | Bullpup Weight Limit (KG) | The weight limit for bullpups (AUG A1, AUG A3, MDR 5.56, MDR 7.62, ASh-12), whose weight sits close to your shoulder. 4 to 9, default 6.1. Strength raises it too. |
+| | Ergonomics Limit | A gun with this much ergonomics or less is a heavy gun. 15 to 50, default 30. |
+| | Gun Length Limit (Cells) | A gun longer than 6 inventory cells is a heavy gun. 6 is the only choice on purpose: it is fixed, and shown so that you know the rule. |
+| | Scale With Character Strength Level | On = each Strength level raises the weight limits by 0.75% (up to 7.5 kg) and lowers the ergonomics limit by 0.75% (down to 10). On by default. |
 
 ## Supported scopes
 
@@ -134,7 +149,6 @@ Both SPT versions have the same animations. On SPT 5.0.0 the game's own scopes a
 
 ## Known limitations
 
-- **Left hand only.**
 - The [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads) LRT and LPVO have their zoom ring built into the scope body, so the ring itself does not turn. The hand still turns it, about the middle of the scope.
 - Incompatible with [PiP Disabler](https://github.com/Fiodorwellfme/PiP-Disabler).
 - SPT 5.0.0: not tested yet together with other mods ([Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), Fika, [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain) and the scope mods above).
@@ -158,6 +172,11 @@ Please open an issue and include:
 - [`source 5.0.0`](source%205.0.0): the SPT 5.0.0 build
 
 Each folder builds on its own; see the README inside.
+
+## Credits
+
+- **Fontaine**, author of [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), for letting this mod use the same rule for heavy guns, and its settings.
+- **overlord421** for the idea behind it.
 
 ## Disclaimer
 
