@@ -41,6 +41,7 @@ namespace ScopeHandjob
             // The hand itself, its elbow, and the reticle it covers: once a frame, right before / after the arms are solved.
             Need(new ArmsPatch());
             Try(new ReticleDrawPatch(), "red dot reticles show through the hand");
+            RightPatches.Install(); // the right hand (heavy guns)
             // Mounting lying down turns the body about the eye, not the hips.
             // Without the second hook a blocked body would cost the mount, so the first one goes in only with it.
             if (Try(new MountStepPatch(), "the body turns the game's way when mounting"))

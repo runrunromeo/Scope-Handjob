@@ -56,11 +56,11 @@ namespace ScopeHandjob
             if (fingerTurning == FlipMover.WholeHand && !ThumbPushes) rig.LoadFingers(plan.Fingers); // else the flick / the pushing thumb set them this frame
             if (e >= 1f) beenOnPart = true;
             if (e >= 1f || !LooseReady()) return; // on the part: the posed shape, the copy is on its spot
-            float form = ShapeAt(e, ShapeFrom);
+            float form = PeelsOff ? Ease((e - FlipShapeFrom) / (FlipShapeDone - FlipShapeFrom)) : ShapeAt(e, ShapeFrom);
             float letGo = beenOnPart ? Ease(e / GripFrom)
                 : Ease(Vector3.Distance(bonePosition, grip) / Mathf.Max(0.001f, Mathf.Min(LetGoOver, Vector3.Distance(grip, part) * 0.4f)));
             MixFingers(form, letGo, letGo);
-            OpenOff(PeelOpen * PeelNow(e, part));
+            OpenOff(PeelOpen * PeelNow(e));
             WatchShape(e, form);
         }
 
@@ -70,18 +70,27 @@ namespace ScopeHandjob
         // the models of nine such pairs: 15 / 15 keeps all fingers out, there and back, in line and aside.
         private const float PeelTurn = 15f;  // degrees the hand tips back
         private const float PeelOpen = 15f;  // degrees each joint opens (thumb: half)
-        private const float PeelOver = 0.05f; // m off its spot over which both grow
 
-        private static float PeelNow(float e, Vector3 part)
+        // 0.9.193 (user 2027-01-01, HHS-1, in line and aside: "it makes its shape too late, 0.1 to 0.2 s earlier would be more natural").
+        // Coming, the fingers stayed wide open until 5 cm off the magnifier and then closed in the last 0.15 s of 0.5. Now they close by
+        // time, slowly, from early on: half closed 0.15 s sooner. Tried on nine pairs in test raids, no deeper than the pose itself.
+        // 0.9.194 (user the same night, HHS-1, Sandstorm 2x, MMGA G33: coming is fine now, but leaving "the hand relaxes too early, a little later please"): leaving is the
+        // same backwards, by the same numbers, so it opens 0.1 to 0.15 s later than before (it was open within the first 5 cm).
+        private const float FlipShapeFrom = 0.05f, FlipShapeDone = 0.8f; // shares of the reach time: the posed shape is made between them
+        private const float PeelEndsFrom = 0.1f;                         // share of the reach time from which both of the above fade (gone at 1)
+
+        /// <summary>Is it a flip magnifier the whole hand carries over?</summary>
+        private static bool PeelsOff => target.Kind == PartKind.Magnifier && !target.IsCover && plan.FlipMover == FlipMover.WholeHand && plan.FlipFollow >= 0.99f && rig.FingersFound;
+
+        private static float PeelNow(float e)
         {
-            if (e >= 1f || target.Kind != PartKind.Magnifier || target.IsCover || plan.FlipMover != FlipMover.WholeHand || plan.FlipFollow < 0.99f || !rig.FingersFound) return 0f;
-            return Mathf.Sin(Mathf.PI * 0.5f * Mathf.Clamp01(Vector3.Distance(bonePosition, part) / PeelOver)) * Ease(e / 0.5f);
+            return e >= 1f || !PeelsOff ? 0f : Ease(e / 0.5f) * (1f - Ease((e - PeelEndsFrom) / (1f - PeelEndsFrom)));
         }
 
         /// <summary>Turns the hand (its wrist stays) so that the fingertips go away from the magnifier, towards the back of the hand.</summary>
-        private static void TipBack(float e, Vector3 part, Quaternion partTurn)
+        private static void TipBack(float e, Quaternion partTurn)
         {
-            float peel = PeelNow(e, part);
+            float peel = PeelNow(e);
             if (peel <= 0.001f) return;
             rig.RootFromIkBone(Vector3.zero, partTurn, out _, out Quaternion root);
             boneRotation = Quaternion.AngleAxis(PeelTurn * peel, Vector3.Cross(root * rig.ForwardLocal, root * -rig.NormalLocal).normalized) * boneRotation;

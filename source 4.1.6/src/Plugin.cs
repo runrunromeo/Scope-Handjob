@@ -8,10 +8,10 @@ namespace ScopeHandjob
     [BepInPlugin(Guid, Name, Version)]
     public sealed class Plugin : BaseUnityPlugin
     {
-        // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
+        // Public release "Scope Handjob": no pose editor / tuning tools, the poses built in.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.8";
+        public const string Version = "1.5.0";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static ManualLogSource Log;
@@ -37,7 +37,10 @@ namespace ScopeHandjob
         {
             Patches.InstallOverrides(); // e.g. Fika's SetScopeMode override, which sends the change to the other players
             Patches.InstallInteractionHolds(); // doors / switches / loot wait for the hand (EFT.Player and e.g. Fika's FikaPlayer)
+            HandDriver.InstallSkeetBehind(new Harmony(Guid)); // a 1x sight in the slot of MMGA's SkeetIR may switch
             Settings.FindPipDisabler();
+            Settings.FindStanceOverhaul(); // its limits for a heavy gun
+            Patches.InstallStanceLock(); // Stance Overhaul's stances wait while the gun is held in the shoulder
             Settings.FindDevBuild();
         }
 

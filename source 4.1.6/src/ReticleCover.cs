@@ -68,14 +68,21 @@ namespace ScopeHandjob
                 if (p.IsYourPlayer)
                 {
                     CheckReticleHandover(p);
+                    GameHandHome();
                 }
                 if (p != player) return;
-                if (phase == Phase.Idle || side != HandSide.Left)
+                if (phase != Phase.Idle && RightFlips)
+                {
+                    ShellCover(p); // right hand on a flip magnifier: its housing hides the reticle, not the hand (src/RightFlip.cs)
+                    return;
+                }
+                if (phase == Phase.Idle)
                 {
                     EndReticleCover();
                     return;
                 }
                 LimbIK[] limbs = Limbs(p);
+                if (side == HandSide.Right) limbs = limbs != null && limbs.Length > 1 ? new[] { limbs[1] } : null; // that arm's own fingers
                 Transform hand = limbs != null && limbs.Length > 0 && limbs[0] != null && limbs[0].solver.bone3 != null ? limbs[0].solver.bone3.transform : null;
                 Transform weapon = p.HandsController != null ? p.HandsController.WeaponRoot : null;
                 Camera cam = Camera.main;
@@ -424,7 +431,7 @@ namespace ScopeHandjob
             }
             coveredNow.Clear();
             housedNow.Clear();
-            ReticleDepth.Rest();
+            if (gameHandFrame < 0) ReticleDepth.Rest(); // else a move of the game goes on (src/GameHand.cs)
             if (coverWasOn.Count > 0)
             {
                 foreach (KeyValuePair<MeshRenderer, bool> entry in coverWasOn)

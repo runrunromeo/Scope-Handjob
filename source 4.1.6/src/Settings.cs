@@ -5,6 +5,7 @@ namespace ScopeHandjob
     internal enum HandSide
     {
         Left,
+        Right, // heavy guns (src/HeavyGun.cs)
     }
 
     internal enum ButtonFace
@@ -62,12 +63,43 @@ namespace ScopeHandjob
         internal static bool Hardcore => HardcoreMode.Value;
         internal static float HoldSeconds => LetGoAfterNoZoom.Value;
 
+        // Heavy guns (src/HeavyGun.cs)
+        internal static ConfigEntry<bool> HeavySync, HeavyStrength;
+        internal static ConfigEntry<float> HeavyWeight, HeavyBullpup, HeavyErgo;
+        internal static ConfigEntry<int> HeavyLength; // one choice, only to show the rule
+        internal const int SoCells = 6;              // Stance Overhaul's own, no setting there
+        internal const float SoPerLevel = 0.0075f;   // the same: share of the base limits for each Strength level
+        // Who works a heavy gun's sights (user 2027-01-02). Text, not an enum: the menu shows exactly these words.
+        internal const string HeavyLeft = "Left Hand", HeavyRight = "Right Hand", HeavyMounted = "Mounted Only (Left Hand)";
+        internal static ConfigEntry<string> HeavyAnimation;
+        internal static bool HeavyRightHand => HeavyAnimation.Value == HeavyRight;
+        internal static bool HeavyMountedOnly => HeavyAnimation.Value == HeavyMounted;
+
         // The thumb's end by its real skin (2026-12-27, Walther MRS: the reticle showed through the thumb pushing the lever; the
         // skin goes 30 mm past the last joint, 14 mm thick to each side, + 2.5 mm for the reticle's own size). Not a slider.
         internal const float CoverThumbTip = 0.018f, CoverThumb = 0.0165f;
 
         // The motion values the hand poses were made with (the dev build lets you change them while posing).
-        internal static HandSide HandToUse => HandSide.Left;
+        internal static HandSide HandToUse => HandDriver.HeavyGun ? HandSide.Right : HandSide.Left;
+        internal static bool RightByWeight => HandDriver.HeavyGun;
+        internal static bool Posing => false;
+        // The right hand on heavy guns (tuned in game, 2026-12-21 to 2027-01-01). Millimetres, degrees, seconds.
+        internal static float RightReachTime => ReachTime.Value;   // the same F12 times as the left hand
+        internal static float RightReturnTime => ReturnTime.Value;
+        internal const float RightShoulderForward = 35f, RightElbowSideways = 100f, RightElbowBehind = 150f; // src/RightArm.cs; Behind: sights with a lever at their lower left
+        internal static bool BraceOn => true;                      // src/RightBrace.cs: the left hand pulls the gun into the shoulder meanwhile
+        internal const float BraceDistance = 55f, BraceTilt = 40f, BraceInTime = 0.4f, BraceHandAfter = 0f, BraceOutTime = 0.35f;
+        internal static bool RightGripShake => false;              // no jolt as the right hand leaves / takes the pistol grip
+        internal const float FireReturnTime = 0.3f;                // src/RightFire.cs: trigger pulled meanwhile, the hand is back in this time
+        internal const float TriggerFingerBack = 5f;               // the trigger finger goes home last, from so far off
+        // Sights worked at the gun's left: the hands change places (src/HandSwap.cs).
+        internal static bool HandSwap => true;
+        internal static bool HandSwapLevers => true;
+        internal static bool HandSwapButtons => true;
+        internal static bool HandSwapFar => true;
+        internal const float SwapForward = 0f, SwapUp = 0f, SwapOff = 0f, SwapRoll = 0f; // off the mirror image of the left hand's hold
+        internal const float SwapBoth = 0.1f;                      // both hands hold the handguard so long before one lets go
+        internal const float SwapShakeOn = 67f, SwapShakeOff = 33f; // % of a press: a hand takes hold / lets go
         internal const float LeverTwistDegrees = 35f;
         internal const float ButtonPressMm = 5f;
         // The hand's way to the scope and back (the dev build's "3. Motion" values, tuned in game 2026-11-28).
@@ -116,7 +148,7 @@ namespace ScopeHandjob
         private const float DefReach = 0.5f, DefReturn = 0.5f, DefSwitch = 0.165f, DefRegrip = 0.4f, DefFastTwist = 0.35f;
         private const float DefShake = 1f, DefCoverSpeed = 2.5f;
         private const float LetGoMax = 10f; // Let Go After No Zoom up to 10 s (user 2026-12-06, 1.4.0; dev: 20 for testing)
-        private const string SectionStance = "3. Stance Overhaul", SectionShake = "4. Gun Shake", SectionHardcore = "5. Hardcore Immersion";
+        private const string SectionStance = "3. Stance Overhaul", SectionShake = "4. Gun Shake", SectionHardcore = "5. Hardcore Immersion", SectionHeavy = "6. Heavy Guns Definition";
 
         /// <summary>The mod works now: Enabled, (public release) Scope Handjob Dev is not installed and switched on too, and
         /// PiP Disabler is not installed and switched on.</summary>
@@ -129,6 +161,63 @@ namespace ScopeHandjob
         private static bool pipLoaded;
         private static ConfigEntry<bool> pipEnabled;
         private static bool PipDisablerActive() => pipLoaded && (pipEnabled == null || pipEnabled.Value);
+
+        // Stance Overhaul's own limits for tactical sprint (com.fontaine.spt-stance-overhaul), only read. Missing (not installed, or another version): the sliders here.
+        internal const string StanceOverhaulGuid = "com.fontaine.spt-stance-overhaul";
+        private static ConfigEntry<float> soWeight, soBullpupWeight, soErgo;
+        private static System.Reflection.FieldInfo soWeapon;
+        private static System.Reflection.PropertyInfo soBullpup;
+
+        /// <summary>Called from Plugin.Start, when every plugin has loaded.</summary>
+        internal static void FindStanceOverhaul()
+        {
+            try
+            {
+                ConfigFile config = BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(StanceOverhaulGuid, out BepInEx.PluginInfo info) && info?.Instance != null ? info.Instance.Config : null;
+                if (config == null) return;
+                foreach (ConfigDefinition key in config.Keys)
+                {
+                    if (!(config[key] is ConfigEntry<float> entry)) continue;
+                    if (key.Key == "Tactical Sprint Weapon Weight Limit") soWeight = entry;
+                    else if (key.Key == "Tactical Sprint Bullpup Weapon Weight Limit") soBullpupWeight = entry;
+                    else if (key.Key == "Tactical Sprint Ergo Limit") soErgo = entry;
+                }
+                // Which guns are bullpups it knows from its common library (0.2.0 does not fill that in yet; once it does, we follow).
+                foreach (System.Reflection.Assembly assembly in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    System.Type library = assembly.GetType("RealismCommonLib.Plugin", false);
+                    if (library == null) continue;
+                    soWeapon = library.GetField("WeaponStateInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                    soBullpup = soWeapon?.FieldType.GetProperty("IsBullpup");
+                    break;
+                }
+                Plugin.Log.LogInfo(Plugin.LogTag + (soWeight != null && soErgo != null
+                    ? $" Stance Overhaul is installed: its tactical sprint limits ({soWeight.Value:0.##} kg, ergonomics {soErgo.Value:0.##}) are used while Sync With Stance Overhaul is on"
+                    : " Stance Overhaul is installed, but its tactical sprint limits were not found: the limits set here are used"));
+            }
+            catch (System.Exception error)
+            {
+                soWeight = soErgo = null;
+                Plugin.Log.LogWarning(Plugin.LogTag + " could not read Stance Overhaul's limits: " + error.Message);
+            }
+        }
+
+        /// <summary>The limits before Strength, and what Strength does to them (src/HeavyGun.cs): Stance Overhaul's, or the settings here.</summary>
+        internal static void HeavyLimits(bool bullpupHere, out float weight, out float ergo, out int cells, out float perLevel, out string from)
+        {
+            weight = bullpupHere ? HeavyBullpup.Value : HeavyWeight.Value;
+            ergo = HeavyErgo.Value;
+            cells = SoCells;
+            perLevel = HeavyStrength.Value ? SoPerLevel : 0f;
+            from = "F12";
+            if (!HeavySync.Value || soWeight == null || soErgo == null) return;
+            weight = soWeight.Value;
+            ergo = soErgo.Value;
+            perLevel = SoPerLevel; // always on there
+            from = "Stance Overhaul";
+            object gun = soBullpupWeight != null && soBullpup != null ? soWeapon.GetValue(null) : null;
+            if (gun != null && soBullpup.GetValue(gun, null) is bool bullpup && bullpup) weight = soBullpupWeight.Value;
+        }
 
         /// <summary>Called from Plugin.Start, when every plugin has loaded.</summary>
         internal static void FindPipDisabler()
@@ -217,9 +306,9 @@ namespace ScopeHandjob
 
             const string timing = "2. Timing";
             ReachTime = config.Bind(timing, "Reach Time", DefReach,
-                new ConfigDescription("Seconds for the hand to travel to the scope.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(10)));
+                new ConfigDescription("Seconds for the hand, left or right, to travel to the scope. A flip magnifier that is farther away takes longer, so the hand keeps its speed.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(10)));
             ReturnTime = config.Bind(timing, "Return Time", DefReturn,
-                new ConfigDescription("Seconds for the hand to travel back to its normal place.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(9)));
+                new ConfigDescription("Seconds for the hand, left or right, to travel back to its normal place. From a flip magnifier that is farther away it takes longer, so the hand keeps its speed.", new AcceptableValueRange<float>(0.05f, 1.5f), Order(9)));
             LetGoAfterNoZoom = config.Bind(timing, "Let Go After No Zoom", 1f, // default 1 s (user 2026-12-04; was 3)
                 new ConfigDescription("Variable scopes: seconds without zooming (no scroll, no zoom key) before the hand lets go of the zoom ring " +
                                       "and goes back. It also lets go when you stop aiming (if it aimed meanwhile), when you fire, and with the " +
@@ -254,7 +343,34 @@ namespace ScopeHandjob
             ShakeStrength = config.Bind(shake, "Shake Strength", DefShake,
                 new ConfigDescription("How strong the jolt is, for the mouse wheel and the mode key alike. 0 = none, 3 = strongest. Default " + DefShake + ".",
                     new AcceptableValueRange<float>(0f, 3f), Order(8)));
+            BindHeavy(config);
             BindHardcore(config);
+        }
+
+        /// <summary>What counts as a heavy gun (src/HeavyGun.cs). Ranges and defaults are Stance Overhaul's; the length (6 cells) and the
+        /// 0.75 % per Strength level are fixed there, so here too (user's menu, 2027-01-02).</summary>
+        private static void BindHeavy(ConfigFile config)
+        {
+            const string heavy = SectionHeavy;
+            HeavySync = config.Bind(heavy, "Sync With Stance Overhaul", true,
+                new ConfigDescription("Only works with Stance Overhaul installed. On = a gun is heavy when Stance Overhaul would not let you tactical sprint with it: its own " +
+                                      "Tactical Sprint weight, bullpup weight and ergo limits are used (only read, never changed), with its fixed length limit and Strength scale. " +
+                                      "All settings below are ignored then. Off, or no Stance Overhaul = the settings below are used.", null, Order(10)));
+            HeavyWeight = config.Bind(heavy, "Weight Limit (KG)", 5f,
+                new ConfigDescription("A gun heavier than this, with its parts, magazine and rounds, is a heavy gun. Pistols never are. Strength raises this limit, up to 7.5 kg (see below).",
+                    new AcceptableValueRange<float>(4f, 8f), Order(9)));
+            HeavyBullpup = config.Bind(heavy, "Bullpup Weight Limit (KG)", 6.1f,
+                new ConfigDescription("The weight limit for bullpups (AUG A1, AUG A3, MDR 5.56, MDR 7.62, ASh-12) instead of the one above: their weight sits close to your shoulder, so one hand can hold more. Strength raises this limit too, up to 7.5 kg (see below).",
+                    new AcceptableValueRange<float>(4f, 9f), Order(8)));
+            HeavyErgo = config.Bind(heavy, "Ergonomics Limit", 30f,
+                new ConfigDescription("A gun with this much ergonomics or less is a heavy gun.",
+                    new AcceptableValueRange<float>(15f, 50f), Order(7)));
+            HeavyLength = config.Bind(heavy, "Gun Length Limit (Cells)", SoCells,
+                new ConfigDescription("A gun longer than 6 inventory cells is a heavy gun. 6 is the only choice on purpose: this limit is fixed, as it is in Stance Overhaul. It is shown here so that you know the rule.",
+                    new AcceptableValueList<int>(SoCells), Order(6)));
+            HeavyStrength = config.Bind(heavy, "Scale With Character Strength Level", true,
+                new ConfigDescription("On = the stronger your character, the heavier a gun may be: each level of the Strength skill raises the weight limits by 0.75% (up to 7.5 kg) and lowers the " +
+                                      "ergonomics limit by 0.75% (down to 10), as in Stance Overhaul. At level 40 that is 30%. Off = the limits stay as set above.", null, Order(5)));
         }
 
         /// <summary>
@@ -281,6 +397,13 @@ namespace ScopeHandjob
                                       "mouse wheel and with the zoom key. On = the ring turns as far as the real one, so the hand lets go at " +
                                       "the end of its wrist turn and grips again (mouse wheel), and the zoom key turns it stroke by stroke.",
                     null, Order(10)));
+            HeavyAnimation = config.Bind(SectionHardcore, "Heavy Guns Animation", HeavyRight,
+                new ConfigDescription("How the scope is worked on a gun that is too heavy for one hand (what counts as heavy: Heavy Guns Definition). " +
+                                      "Left Hand = the left hand, as on any other gun. " +
+                                      "Right Hand = the left hand stays on the handguard and pulls the gun into your shoulder, the right hand works the scope; on sights worked from " +
+                                      "the gun's left side the hands change places. While the gun is mounted the left hand does it. " +
+                                      "Mounted Only (Left Hand) = the scope cannot be operated until you mount the gun, then the left hand does it.",
+                    new AcceptableValueList<string>(HeavyLeft, HeavyRight, HeavyMounted), Order(9)));
             if (orphans == null || !orphans.TryGetValue(old, out string was)) return;
             orphans.Remove(old);
             if (fresh && bool.TryParse(was, out bool on) && on)

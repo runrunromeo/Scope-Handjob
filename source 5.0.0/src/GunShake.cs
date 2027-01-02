@@ -24,6 +24,7 @@ namespace ScopeHandjob
         /// <summary>Called each step after the phase update: jolts on the phase changes that are the moments.</summary>
         private static void WatchShake(Player p)
         {
+            if (BraceComing || (SwapHoldsLeft && phase == Phase.Reach)) return; // the hand is still on the gun: its jolt comes when it leaves
             Phase now = phase;
             Phase before = shakeSeen;
             shakeSeen = now;
@@ -43,6 +44,8 @@ namespace ScopeHandjob
         /// <summary>The hand has come all the way back (not an interrupted stop).</summary>
         private static void BackOnGripShake(Player p)
         {
+            if (editing || fireCancelsMove) return; // cancelled by a shot: the hand never left the grip
+            if (swapMove && (fireWaiting || swapQuick)) return; // changed hands, called home: nothing shakes the shot that waits
             if ((wheelMove && ShakeFor(true)) || (keyMove && ShakeFor(false))) Shake(p, ShakeMoment.BackOnGrip);
         }
 
@@ -62,6 +65,11 @@ namespace ScopeHandjob
         private static void Shake(Player p, ShakeMoment moment)
         {
             if (Settings.ShakeStrength.Value <= 0f || p == null) return;
+            if (moment == ShakeMoment.LeaveGrip || moment == ShakeMoment.BackOnGrip)
+            {
+                if (swapMove) { SwapKick(HandSide.Left, Touch.Handguard, moment == ShakeMoment.BackOnGrip); return; } // src/HandSwap.cs
+                if (side == HandSide.Right && !Settings.RightGripShake) return; // F12, user 2026-12-22
+            }
             var springs = p.ProceduralWeaponAnimation != null ? p.ProceduralWeaponAnimation.HandsContainer : null;
             if (springs == null || springs.HandsRotation == null) return;
             float hand = side == HandSide.Left ? 1f : -1f; // roll / turn towards the side the hand works on

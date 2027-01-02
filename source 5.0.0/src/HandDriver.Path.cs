@@ -78,14 +78,19 @@ namespace ScopeHandjob
             if (!GunFrame(p, out Vector3 origin, out Vector3 up, out _)) return pos;
             float h = Vector3.Dot(pos - origin, up);
             float part = Vector3.Dot(partPos - origin, up);
-            float cap = Settings.MaxHandHeight;
-            float limit = cap > 0.0005f ? Mathf.Max(cap, part + Mathf.Max(0f, Settings.MaxHandHeightMargin)) : float.MaxValue;
+            float limit = HeightLimit(partPos, origin, up);
             float driven = Mathf.Min(h, limit);
             if (!heightSeen || h > heightWouldBe) heightWouldBe = h;
             if (!heightSeen || driven > heightMax) heightMax = driven;
             if (!heightSeen || part > heightPart) heightPart = part;
             heightSeen = true;
             return h > limit ? pos - up * (h - limit) : pos;
+        }
+
+        private static float HeightLimit(Vector3 partPos, Vector3 origin, Vector3 up)
+        {
+            float cap = Settings.MaxHandHeight;
+            return cap > 0.0005f ? Mathf.Max(cap, Vector3.Dot(partPos - origin, up) + Mathf.Max(0f, Settings.MaxHandHeightMargin)) : float.MaxValue;
         }
 
         /// <summary>Stop: Debug Log line with how high the hand went this move.</summary>

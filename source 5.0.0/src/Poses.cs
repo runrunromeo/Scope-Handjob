@@ -160,6 +160,21 @@ namespace ScopeHandjob
                     return pose;
                 }
             }
+            // The same under a part name only a link knows: the S&B PM II 1-8x24 of the game itself calls its ring "switch_000_LOD0"
+            // and uses the other model's pose through Links, so a copy of it with an id of its own (Scope Retexture - Black) found
+            // nothing (2026-12-29). Only reached when no pose was found above: nothing that had a hand changes.
+            foreach (KeyValuePair<string, string> link in Data.Links)
+            {
+                if (link.Key == own || string.IsNullOrEmpty(link.Value)) continue;
+                foreach (string part in parts)
+                {
+                    if (part == null || !link.Key.EndsWith("|" + part + "|" + side, StringComparison.Ordinal)) continue;
+                    SavedPose pose = Get(link.Value);
+                    if (pose == null || ModelName(pose.Scope) != model) continue;
+                    key = link.Value;
+                    return pose;
+                }
+            }
             return null;
         }
 
@@ -283,7 +298,7 @@ namespace ScopeHandjob
             // Cross(axis, up) is the gun's left (axis points to the muzzle, up away from the barrel), whatever the camera
             // does: no camera test, which turned into a coin toss with the head turned far to one side (free look).
             Vector3 left = Vector3.Cross(axis, up).normalized;
-            Vector3 sideDir = left;
+            Vector3 sideDir = side == HandSide.Left ? left : -left;
 
             var frame = new PoseFrame
             {
@@ -570,7 +585,10 @@ namespace ScopeHandjob
             float upDown = v.Length > 12 ? v[12] / 1000f : 0f;
             float leftRight = v.Length > 16 ? v[16] / 1000f : 0f;
             Vector3 palm = centre + radial * (v[1] / 1000f) + axis * (v[2] / 1000f) + up * upDown + right * leftRight;
-            Quaternion facing = Quaternion.LookRotation(tangent, -radial) * Quaternion.Euler(v[3], v[4], v[5]);
+            // Right hand: its frame here is the left one's mirror image, whose sideways axis flips, so Turn and
+            // Roll are negated: one set of values gives the mirror image of the left hand's pose (Tilt needs nothing).
+            float mirror = rig.Side == HandSide.Right ? -1f : 1f;
+            Quaternion facing = Quaternion.LookRotation(tangent, -radial) * Quaternion.Euler(v[3], v[4] * mirror, v[5] * mirror);
             Quaternion rootRot = facing * Quaternion.Inverse(rig.PalmBasisLocal);
             Vector3 rootPos = palm - rootRot * Vector3.Scale(rig.PalmCentreLocal, rig.Root.lossyScale);
             rig.Root.SetPositionAndRotation(rootPos, rootRot);
@@ -579,8 +597,12 @@ namespace ScopeHandjob
             {
                 // "Forward / Back" places the index finger (not the palm centre) along the scope: 0 = over the knob.
                 // (A button on the front / rear face: line the knuckle up across the face instead.)
-                Vector3 knuckleLine = frame.BodyCornersLocal != null && !ring && (face == ButtonFace.Front || face == ButtonFace.Rear) ? up : axis;
+                bool onEnd = frame.BodyCornersLocal != null && !ring && (face == ButtonFace.Front || face == ButtonFace.Rear);
+                Vector3 knuckleLine = onEnd ? up : axis;
                 float shift = Vector3.Dot(rig.Index.Knuckle - (centre + axis * (v[2] / 1000f)), knuckleLine);
+                // That puts the knuckle at the button's own height, so Hand: Up / Down has to be put back in: without it the slider did
+                // nothing on the rear / front face (user 2027-01-01, SIG ECHO1; poses saved before have it at 0).
+                if (onEnd) shift -= upDown;
                 rootPos -= knuckleLine * shift;
                 rig.Root.position = rootPos;
 
@@ -647,6 +669,7 @@ namespace ScopeHandjob
                 Flip = frame.Flip,
                 FlipFollow = Mathf.Clamp01(flipFollow),
                 FlipMover = flipMover,
+                PinchLocal = a.InverseTransformPoint(rig.FingersFound ? (rig.Thumb.Tip + rig.Index.Tip) * 0.5f : rootPos),
             };
         }
     }

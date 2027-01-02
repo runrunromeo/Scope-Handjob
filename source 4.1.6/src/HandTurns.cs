@@ -79,7 +79,11 @@ namespace ScopeHandjob
             why = null;
             if (p.IsSprintEnabled) why = "sprinting";
             else if (fc.IsInReloadOperation()) why = "reloading";
-            else if (Settings.HandToUse == HandSide.Left && ForeignLeftHand(p, out GripPose other)) why = "the left hand is in use by " + other.name;
+            else if ((Settings.HandToUse == HandSide.Left || leftNext) && ForeignLeftHand(p, out GripPose other)) why = "the left hand is in use by " + other.name;
+            else if (SwapAway && !swapNext) why = "the right hand is on its way back to the grip"; // src/HandSwap.cs
+            else if (Settings.HandToUse == HandSide.Right && !LeftAlone && p.ProceduralWeaponAnimation != null &&
+                     Mathf.Abs(p.ProceduralWeaponAnimation.BlindfireBlender.Value) > 0.01f) why = "blind firing";
+            else if (Settings.HandToUse == HandSide.Right && !LeftAlone && !Settings.Posing && (fireWaiting || Shooting(fc))) why = "the right hand is shooting";
             else if (!FreeOperation(fc.CurrentOperation)) why = "the gun is busy (" + fc.CurrentOperation.GetType().Name + ")";
             else if (fc.IsInInteractionStrictCheck() && !PatrolPoseOnly(p)) why = "a left-hand animation is playing";
             return why == null;
@@ -258,6 +262,11 @@ namespace ScopeHandjob
                 TickHeldCommands(); // reload / check / door commands held until the hand was back
                 TickQueue(); // left-hand queue shared with the other Handjob mods
                 TickReleaseKey(); // Release Hand From Ring Key (double tap)
+                TickStanceLock(); // gun in the shoulder: no other stance, aiming stays as it is (src/StanceLock.cs)
+                TickRightAim(); // right hand behind the sight: aiming put away for it, and back
+                TickRightFire(); // right hand: a shot kept until it is back on the grip
+                TickSwap(); // changed hands: nothing left over (src/HandSwap.cs)
+                TickHeavyGun(); // which hand works this gun's sights (src/HeavyGun.cs)
             }
             catch (System.Exception error)
             {
@@ -272,7 +281,7 @@ namespace ScopeHandjob
         /// After an error: the hand off and its move over, whatever state it was in. A sight change that waited for the hand
         /// goes to the game now, so the key still does its work.
         /// </summary>
-        private static void LetHandGo()
+        internal static void LetHandGo()
         {
             try
             {
@@ -290,6 +299,7 @@ namespace ScopeHandjob
             {
                 phase = Phase.Idle; // the next move starts afresh
             }
+            DropSwap(); // the other hand of a move with changed hands too (src/HandSwap.cs)
             try
             {
                 RestoreLeftGoal(); // the elbow is the game's again
@@ -363,6 +373,9 @@ namespace ScopeHandjob
                 foreach (ScopeState state in w.Template)
                     if (ScopeTargets.ForSight(firearms, state.Id) == null) return "the sight is gone";
             }
+            // Our own right hand still at work (its moves take longer than 2 s with the pull-in): the wait counts from its end.
+            if (((side == HandSide.Right || swapMove) && phase != Phase.Idle) || SwapAway) rightMoveEndedAt = Time.time;
+            if (Time.time - rightMoveEndedAt < HandQueue.MaxWait) return null;
             if (HandQueue.Waited(w.Ticket) > HandQueue.MaxWait)
             {
                 string holder = !HandQueue.IsFront(w.Ticket) ? "hand: " + HandQueue.Front() : HandFree(p, fc, out string why) ? "?" : why;
@@ -394,7 +407,9 @@ namespace ScopeHandjob
         /// <summary>Does this part get a hand at all (a saved pose; dev build: also the editor / automatic grip)?</summary>
         private static bool HasHandFor(ScopeTarget t)
         {
-            return PoseStore.Find(t, Settings.HandToUse, out _) != null;
+            swapNext = IsSwapSight(t); // which hands HandFree asks about for it
+            leftNext = HandFor(t) == HandSide.Left;
+            return PoseStore.Find(t, HandFor(t), out _) != null;
         }
     }
 }

@@ -38,6 +38,7 @@ namespace ScopeHandjob
             get
             {
                 if (target == null || target.Kind != PartKind.Magnifier) return false;
+                if (RightFlips) return true;
                 return !target.IsCover && !aimFlipMove && target.EndPieces != null && target.EndPieces.Length > 0;
             }
         }

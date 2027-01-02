@@ -10,11 +10,11 @@ namespace ScopeHandjob
     [BepInDependency("com.sptushonka.core")]
     public sealed class Plugin : BasePlugin
     {
-        // Public release "Scope Handjob": left hand only, no pose editor / tuning tools, the poses built in.
+        // Public release "Scope Handjob": no pose editor / tuning tools, the poses built in.
         // The same GUID as the SPT 4.1.6 build on purpose: a mod has one GUID on the Forge, whatever SPT version a download is for.
         public const string Guid = "scopehandjob.spt416";
         public const string Name = "Scope Handjob";
-        public const string Version = "1.4.8";
+        public const string Version = "1.5.0";
         internal const string LogTag = "[ScopeHandjob]";
 
         internal static new ManualLogSource Log;
@@ -50,6 +50,8 @@ namespace ScopeHandjob
             Patches.InstallOverrides(); // e.g. Fika's SetScopeMode override, which sends the change to the other players
             Patches.InstallInteractionHolds(); // doors / switches / loot wait for the hand (EFT.Player and its subclasses)
             Settings.FindPipDisabler();
+            Settings.FindStanceOverhaul(); // its limits for a heavy gun
+            RightPatches.InstallStanceLock(); // a stance mod's stances wait while the gun is held in the shoulder
             Settings.FindDevBuild();
         }
 

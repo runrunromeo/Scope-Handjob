@@ -65,6 +65,12 @@ namespace ScopeHandjob
                 Log($"change sight flips {vc.name}: no hand now, {why}; vanilla");
                 return true;
             }
+            if (RightStanceFirst(fc, t, () =>
+                {
+                    ownCalls++; // not a new key press
+                    try { fc.ChangeAimingMode(); } // through this prefix again
+                    finally { ownCalls--; }
+                })) return false;
             if (!Begin(p, fc, t)) return true;
             TookHand("change sight");
             aimFlipMove = true;

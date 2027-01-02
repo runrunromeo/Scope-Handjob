@@ -108,7 +108,7 @@ namespace ScopeHandjob
                 mirror[i] = t;
             }
             GripPose fingerPose = rootGo.AddComponent<GripPose>();
-            fingerPose.Hand = GripPose.EHand.Left;
+            fingerPose.Hand = side == HandSide.Right ? GripPose.EHand.Right : GripPose.EHand.Left;
             fingerPose.GripType = GripPose.EGripType.Common;
             fingerPose.DontCache = true;
             rootGo.SetActive(true);
@@ -143,7 +143,7 @@ namespace ScopeHandjob
             go.SetActive(false);
             go.transform.SetParent(holder, false);
             GripPose grip = go.AddComponent<GripPose>();
-            grip.Hand = GripPose.EHand.Left;
+            grip.Hand = side == HandSide.Right ? GripPose.EHand.Right : GripPose.EHand.Left;
             grip.GripType = GripPose.EGripType.Common;
             grip.DontCache = true;
             return grip;
@@ -331,6 +331,13 @@ namespace ScopeHandjob
             }
         }
 
+        /// <summary>
+        /// Right hand: the palm frame is the left hand's mirror image, and a mirror turns every rotation the other way, so the
+        /// thumb turns are negated: one slider value then gives the mirror image of the left thumb (Spread + = away from the
+        /// index finger on both hands). Right-hand poses only.
+        /// </summary>
+        private float MirrorSign => Side == HandSide.Right ? -1f : 1f;
+
         /// <summary>Thumb base: out = away from the index finger in the palm plane, forward = across the palm.</summary>
         internal void ThumbSwing(float outward, float forward)
         {
@@ -338,7 +345,7 @@ namespace ScopeHandjob
             Transform j = Thumb.Joints[0];
             Vector3 normal = j.parent.InverseTransformDirection(Root.TransformDirection(NormalLocal)).normalized;
             Vector3 lateral = j.parent.InverseTransformDirection(Root.TransformDirection(LateralLocal)).normalized;
-            j.localRotation = Quaternion.AngleAxis(outward, normal) * Quaternion.AngleAxis(forward, lateral) * Thumb.BaseLocal[0];
+            j.localRotation = Quaternion.AngleAxis(outward * MirrorSign, normal) * Quaternion.AngleAxis(forward * MirrorSign, lateral) * Thumb.BaseLocal[0];
         }
 
         /// <summary>
@@ -366,7 +373,7 @@ namespace ScopeHandjob
             Vector3 along = (Thumb.Joints.Length > 1 ? Thumb.Joints[1].position : Thumb.Tip) - j.position;
             if (along.sqrMagnitude < 1e-10f) return;
             Vector3 axisParent = j.parent.InverseTransformDirection(along).normalized;
-            j.localRotation = Quaternion.AngleAxis(angle, axisParent) * j.localRotation;
+            j.localRotation = Quaternion.AngleAxis(angle * MirrorSign, axisParent) * j.localRotation;
         }
 
         private static readonly Quaternion[] curlFrom = new Quaternion[8];
@@ -494,6 +501,48 @@ namespace ScopeHandjob
             for (int i = 1; i < mirror.Length; i++) mirror[i].localRotation = saved[i];
         }
 
+        /// <summary>
+        /// Bends this copy's fingers into the mirror image of src's (another hand copy holding a left-hand pose's starting
+        /// finger shape). Measured in each hand's own palm frame (fingers' direction, palm side, and the thumb side mirrored),
+        /// each joint is swung, proximal first, so the bone to its next joint (or the fingertip) points the mirrored way.
+        /// Bone directions only, so it does not depend on how either hand's bones are set up inside. Returns the worst
+        /// fingertip miss in mm (tip measured from its knuckle) and, in knuckleMm, the worst knuckle miss (the two palms'
+        /// own mismatch: large = the hands are no mirror images and the result is doubtful).
+        /// </summary>
+        internal float MirrorFingersFrom(HandRig src, out float knuckleMm)
+        {
+            knuckleMm = -1f;
+            if (!FingersFound || src == null || !src.FingersFound) return -1f;
+            float worst = 0f, knuckles = 0f;
+            foreach (Finger f in Fingers)
+            {
+                Finger s = src.Fingers.Find(x => x.Number == f.Number);
+                if (s == null || s.Joints.Length != f.Joints.Length) continue;
+                for (int k = 0; k < f.Joints.Length; k++)
+                {
+                    bool last = k + 1 >= f.Joints.Length;
+                    Vector3 now = (last ? f.Tip : f.Joints[k + 1].position) - f.Joints[k].position;
+                    Vector3 want = MirroredWorld(src, last ? s.Tip : s.Joints[k + 1].position) - MirroredWorld(src, s.Joints[k].position);
+                    if (now.sqrMagnitude < 1e-10f || want.sqrMagnitude < 1e-10f) continue;
+                    f.Joints[k].rotation = Quaternion.FromToRotation(now, want) * f.Joints[k].rotation;
+                }
+                Vector3 tipNow = f.Tip - f.Knuckle;
+                Vector3 tipWant = MirroredWorld(src, s.Tip) - MirroredWorld(src, s.Knuckle);
+                worst = Mathf.Max(worst, (tipNow - tipWant).magnitude);
+                knuckles = Mathf.Max(knuckles, (f.Knuckle - MirroredWorld(src, s.Knuckle)).magnitude);
+            }
+            knuckleMm = knuckles * 1000f;
+            return worst * 1000f;
+        }
+
+        /// <summary>A point on src's hand (world) -> the matching point of the mirror image on this hand copy (world).</summary>
+        private Vector3 MirroredWorld(HandRig src, Vector3 world)
+        {
+            Vector3 q = Quaternion.Inverse(src.PalmBasisLocal) * (src.Local(world) - src.PalmCentreLocal);
+            q.x = -q.x; // palm basis: x = the thumb / little-finger side, y = palm normal, z = fingers' direction
+            return Root.TransformPoint(PalmCentreLocal + PalmBasisLocal * q);
+        }
+
         // ------------------------------------------------------------------ EFT finger hookup
 
         internal void HoldFingers() => Poser.MapIkPalm(FingerPose);
@@ -503,6 +552,9 @@ namespace ScopeHandjob
             if (Poser != null && FingerPose != null && GameObj.Same(Poser._ikPalm, FingerPose)) Poser.MapIkPalm(null);
         }
 
+        /// <summary>EFT's finger poser of this hand reads our copy now.</summary>
+        internal bool FingersHeld => Poser != null && FingerPose != null && GameObj.Same(Poser._ikPalm, FingerPose);
+
         internal bool FingersTakenByOther
         {
             get
@@ -510,6 +562,123 @@ namespace ScopeHandjob
                 IWeaponGripPose current = Poser._ikPalm;
                 return current != null && !GameObj.Same(current, FingerPose);
             }
+        }
+
+        // ------------------------------------------------------------------ collision
+
+        internal struct Capsule
+        {
+            internal Vector3 A, B;
+            internal float R, Weight;
+            internal bool Touch;  // fingertip that is meant to rest on the part
+            internal string Name;
+        }
+
+        private readonly List<Capsule> capsules = new List<Capsule>();
+
+        [Flags]
+        internal enum Parts { Palm = 1, Fingers = 2, Forearm = 4, All = 7 }
+
+        internal List<Capsule> BuildCapsules(float clearance, Vector3 forearmDir, bool tipsTouchAll, Parts parts, Finger only)
+        {
+            capsules.Clear();
+            Vector3 wrist = Root.position;
+            if (!FingersFound)
+            {
+                if ((parts & Parts.Palm) != 0)
+                    capsules.Add(new Capsule { A = wrist, B = wrist + Root.rotation * ForwardLocal * 0.08f, R = 0.03f + clearance, Weight = 1f, Name = "hand" });
+            }
+            else
+            {
+                if ((parts & Parts.Palm) != 0)
+                {
+                    foreach (Finger f in Fingers)
+                        capsules.Add(new Capsule
+                        {
+                            A = wrist, B = f.Knuckle, R = (f == Thumb ? ThumbRadius + 0.003f : PalmRadius) + clearance, Weight = 1f,
+                            Name = f == Thumb ? "palm (thumb side)" : "palm",
+                        });
+                    capsules.Add(new Capsule { A = Index.Knuckle, B = Others[Others.Count - 1].Knuckle, R = PalmRadius + clearance, Weight = 1f, Name = "knuckles" });
+                }
+                if ((parts & Parts.Fingers) != 0)
+                {
+                    foreach (Finger f in Fingers)
+                    {
+                        if (only != null && f != only) continue;
+                        bool touches = f == Thumb || f == Index || tipsTouchAll;
+                        float r = (f == Thumb ? ThumbRadius : FingerRadius) + clearance;
+                        for (int k = 0; k < f.Joints.Length; k++)
+                        {
+                            bool tip = k == f.Joints.Length - 1;
+                            capsules.Add(new Capsule
+                            {
+                                A = f.Joints[k].position,
+                                B = tip ? f.Tip : f.Joints[k + 1].position,
+                                R = tip && touches ? r - clearance : r,
+                                Weight = 1f,
+                                Touch = tip && touches,
+                                Name = FingerName(f) + " joint " + (k + 1),
+                            });
+                        }
+                    }
+                }
+            }
+            if ((parts & Parts.Forearm) != 0)
+            {
+                Vector3 dir = forearmDir.normalized;
+                capsules.Add(new Capsule { A = wrist + dir * 0.06f, B = wrist + dir * 0.22f, R = 0.025f + clearance, Weight = 0.5f, Name = "forearm (estimated)" });
+            }
+            return capsules;
+        }
+
+        private static string FingerName(Finger f)
+        {
+            switch (f.Number)
+            {
+                case 1: return "thumb";
+                case 2: return "index";
+                case 3: return "middle";
+                case 4: return "ring";
+                default: return "little";
+            }
+        }
+
+        /// <summary>Sum of how deep the hand copy (and the start of the forearm) goes into the weapon.</summary>
+        internal float Penetration(PointCloud obstacles, PointCloud contact, float clearance, Vector3 forearmDir, bool tipsTouchAll,
+            Parts parts = Parts.All, Finger only = null)
+        {
+            float total = 0f;
+            foreach (Capsule c in BuildCapsules(clearance, forearmDir, tipsTouchAll, parts, only))
+                total += c.Weight * Hit(obstacles, contact, c.A, c.B, c.R, c.Touch);
+            return total;
+        }
+
+        /// <summary>Palm only (wrist to knuckles): a cheap first check before the fingers are posed.</summary>
+        internal float PalmPenetration(PointCloud obstacles, PointCloud contact, float clearance) =>
+            Penetration(obstacles, contact, clearance, Vector3.zero, false, Parts.Palm);
+
+        /// <summary>Readable list of every place the hand goes into the gun (for the log).</summary>
+        internal string Explain(PointCloud obstacles, PointCloud contact, float clearance, Vector3 forearmDir, bool tipsTouchAll, Parts which = Parts.All)
+        {
+            var parts = new List<string>();
+            foreach (Capsule c in BuildCapsules(clearance, forearmDir, tipsTouchAll, which, null))
+            {
+                float p = obstacles.Explain(c.A, c.B, c.R, out string what);
+                if (p > 0.0005f) parts.Add($"{c.Name} into {what} {p * 1000f:0.0}mm");
+                if (contact == null) continue;
+                float q = contact.Explain(c.A, c.B, c.R, out string own);
+                if (c.Touch) q = Mathf.Max(0f, q - 0.0025f);
+                if (q > 0.0005f) parts.Add($"{c.Name} into {own} (the part itself) {q * 1000f:0.0}mm");
+            }
+            return parts.Count == 0 ? "no clipping" : string.Join("; ", parts);
+        }
+
+        private static float Hit(PointCloud obstacles, PointCloud contact, Vector3 a, Vector3 b, float r, bool touching)
+        {
+            float p = obstacles.Penetration(a, b, r);
+            float c = contact != null ? contact.Penetration(a, b, r) : 0f;
+            if (touching) c = Mathf.Max(0f, c - 0.0025f); // fingertips are meant to touch the part
+            return p + c;
         }
     }
 }

@@ -46,6 +46,38 @@ namespace ScopeHandjob
             Show(Pick(TooCloseToWall));
         }
 
+        // Heavy Guns Animation = Mounted Only, the gun not mounted (src/HeavyGun.cs, 2027-01-02).
+        private static readonly Dictionary<string, string> MountFirst = new Dictionary<string, string>
+        {
+            { "en", "Heavy gun: mount it to operate the sight" },
+            { "ru", "Тяжёлое оружие: установите его на упор, чтобы управлять прицелом" },
+            { "ch", "枪械过重，架枪后才能操作瞄具" },
+            { "cz", "Těžká zbraň: pro ovládání zaměřovače ji opřete" },
+            { "es", "Arma pesada: apóyala para manejar la mira" },
+            { "es-mx", "Arma pesada: apóyala para manejar la mira" },
+            { "fr", "Arme lourde : prenez appui pour manipuler la visée" },
+            { "ge", "Schwere Waffe: auflegen, um das Visier zu bedienen" },
+            { "hu", "Nehéz fegyver: támaszd meg az irányzék kezeléséhez" },
+            { "it", "Arma pesante: appoggiala per usare il mirino" },
+            { "jp", "重い銃は据えないと照準器を操作できない" },
+            { "kr", "무거운 총은 거치해야 조준경을 조작할 수 있습니다" },
+            { "pl", "Ciężka broń: oprzyj ją, aby obsługiwać celownik" },
+            { "po", "Arma pesada: apoie-a para operar a mira" },
+            { "ro", "Armă grea: sprijin-o pentru a folosi dispozitivul de ochire" },
+            { "sk", "Ťažká zbraň: na ovládanie zameriavača ju opri" },
+            { "tu", "Ağır silah: nişangâhı kullanmak için silahı dayayın" },
+        };
+
+        private static float mountShownAt = -10f;
+
+        /// <summary>The mount notice, at most once every 2 s.</summary>
+        internal static void MountRefused()
+        {
+            if (Time.time - mountShownAt < 2f) return;
+            mountShownAt = Time.time;
+            Show(Pick(MountFirst));
+        }
+
         private static string Pick(Dictionary<string, string> texts)
         {
             string language = Language();

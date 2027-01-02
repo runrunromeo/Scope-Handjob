@@ -97,11 +97,14 @@ namespace ScopeHandjob
         /// <summary>In the game's pass, right before the aimed red dot is drawn.</summary>
         public static void DrawArms(CommandBuffer buffer)
         {
-            if (!HandDriver.HandOut || buffer == null || !Ready(HandDriver.Owner)) return;
-            Camera cam = Camera.main;
-            if (cam == null) return;
+            if (buffer == null || errors.Off) return;
             try
             {
+                bool ours = HandDriver.HandOut;
+                Player p = ours ? HandDriver.Owner : HandDriver.GameHandOut(); // our hand's move, or a reload and the like (src/GameHand.cs)
+                if (!ours && p == null || !Ready(p)) return;
+                Camera cam = Camera.main;
+                if (cam == null) return;
                 Matrix4x4 view = cam.worldToCameraMatrix;
                 buffer.SetViewProjectionMatrices(view, cam.nonJitteredProjectionMatrix); // as the reticle itself is drawn
                 try
@@ -116,7 +119,7 @@ namespace ScopeHandjob
                 {
                     buffer.SetViewProjectionMatrices(view, cam.projectionMatrix);
                 }
-                HandDriver.NotePartialReticle();
+                if (ours) HandDriver.NotePartialReticle();
             }
             catch (Exception error)
             {

@@ -159,6 +159,50 @@ namespace ScopeHandjob
         }
 
         /// <summary>
+        /// The mode key moves on another sight than the one you aim through, because an item says it has fewer scopes than its
+        /// model has aim points (src/AimedSight.cs: WTT-Armory's Aimpoint CS). Returns the request with your sight moved on
+        /// instead, or null = the game picked the right one (every gun without such an item).
+        /// </summary>
+        private static ScopeState[] OntoAimedSight(Player.FirearmController fc, ScopeState[] states)
+        {
+            if (ownCalls > 0 || fc.Item == null) return null;
+            var aims = HandsOwner(fc)?.ProceduralWeaponAnimation?.ScopeAimTransforms;
+            if (aims == null || aims.Count == 0) return null;
+            int aimIndex = fc.Item.AimIndex.Value;
+            var aimSights = new string[aims.Count];
+            var aimBones = new int[aims.Count];
+            for (int i = 0; i < aimSights.Length; i++)
+            {
+                var aim = aims[i];
+                aimSights[i] = aim?.Mod?.Item?.Id;
+                aimBones[i] = aim != null && aim.Bone != null ? aim.Bone.GetInstanceID() : -1 - i;
+            }
+            EFT.Firearms firearms = FirearmsOf(fc);
+            var stateSights = new string[states.Length];
+            int moved = -1;
+            for (int i = 0; i < states.Length; i++)
+            {
+                stateSights[i] = states[i].Id;
+                if (states[i].ScopeMode == System.Math.Max(0, SelectedMode(firearms, states[i]))) continue; // unknown: the game asks from mode 0
+                if (moved >= 0) return null; // two at once: not the key
+                moved = i;
+            }
+            int target = AimedSight.Target(aimSights, aimBones, aimIndex, stateSights, moved);
+            if (target < 0) return null;
+            var copy = (ScopeState[])states.Clone();
+            if (moved >= 0) copy[moved].ScopeMode = System.Math.Max(0, SelectedMode(firearms, states[moved])); // that one stays as it is
+            copy[target].ScopeMode = System.Math.Max(0, SelectedMode(firearms, states[target])) + 1; // what the game asks of a selected sight
+            Log($"mode key: the game counted {(moved >= 0 ? SightName(firearms, states[moved]) : "no sight")} as the selected one, aim point {aimIndex} is on {SightName(firearms, states[target])}: switching that one");
+            return copy;
+        }
+
+        private static string SightName(EFT.Firearms firearms, ScopeState state)
+        {
+            SightModVisualControllers vc = ScopeTargets.ForSight(firearms, state.Id);
+            return vc != null ? vc.name : state.Id;
+        }
+
+        /// <summary>
         /// Mode key while the selected aim point belongs to no listed sight: the game lists one state per scope of every
         /// sight with an aim bone and moves on the one whose count is Weapon.AimIndex; MMGA's SkeetIR clip-on has no aim
         /// bone of its own, so nobody moves on, yet the game still snaps every variable scope (the scope behind zooms).

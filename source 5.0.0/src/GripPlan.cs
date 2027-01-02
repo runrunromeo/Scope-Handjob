@@ -31,6 +31,7 @@ namespace ScopeHandjob
         internal float FlipFollow = 1f;      // how much of the flip the hand rides along (1 = all, 0.2 = a thumb flick)
         internal bool CloseFlip;             // closing pose: made on the OPEN part, the hand rides the first FlipFollow of the way back
         internal FlipMover FlipMover;        // what rides the flip: whole hand, thumb only (flicks a cover open), index only (beckons it shut)
+        internal Vector3 PinchLocal;         // between the thumb and index tips (Anchor space): right hand behind the sight (src/RightBehind.cs)
 
         internal Vector3 Centre => Anchor.TransformPoint(CentreLocal);
         internal Vector3 Axis => Anchor.TransformDirection(AxisLocal).normalized;

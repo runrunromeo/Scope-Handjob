@@ -162,6 +162,7 @@ namespace ScopeHandjob
             if (gripRelease) why = "release key";
             else if (turning) { }
             else if (!releaseZoom && !NobodyBehind()) why = "someone waits for the hand";
+            else if (StanceWaits) why = "aiming or another stance waits for the gun to be free"; // src/StanceLock.cs
             // A wall broke the aim off and Patrol stance holds the hand on the scope (user 2026-12-06): not a reason to let go.
             else if (gripAimed && !aiming && StanceSupport.WallHolding) gripAimed = false;
             else if (gripAimed && !aiming) why = "not aiming any more";
@@ -195,6 +196,7 @@ namespace ScopeHandjob
         /// <summary>ShouldStop: firing while the hand is on (or going to) a zoom ring sends it back to the handguard.</summary>
         private static bool FiringOnRing()
         {
+            if (side == HandSide.Right) return false; // the trigger only gets through with the hand on the grip: it waits there
             if (target == null || target.Kind != PartKind.Knob || controller == null || !controller.IsTriggerPressed) return false;
             if (!firingLogged && phase != Phase.Return) Log("firing: the hand goes back to the handguard");
             firingLogged = true;
@@ -236,7 +238,9 @@ namespace ScopeHandjob
 
         /// <summary>The hand is out on our own player (left hand): a game request now has to wait for it.</summary>
         private static bool MustWait(Player p) =>
-            !replayingHeld && Settings.Active && phase != Phase.Idle && player != null && p == player && side == HandSide.Left;
+            !replayingHeld && Settings.Active && player != null && p == player && ((phase != Phase.Idle && side == HandSide.Left)
+                || SwapAway // the right hand is not on the grip again yet (src/HandSwap.cs)
+                );
 
         private static readonly ErrorGate holdErrors = new ErrorGate("holding a game command", true);
 
@@ -269,6 +273,7 @@ namespace ScopeHandjob
         /// <summary>GamePlayerOwner.TranslateCommand prefix: false = held until the hand is back on the handguard.</summary>
         internal static bool HoldGameCommand(GamePlayerOwner owner, EFT.InputSystem.ECommand command)
         {
+            if (KeepStanceKey(owner, command)) return false; // src/StanceLock.cs
             if (owner == null || System.Array.IndexOf(WaitingKinds, command) < 0 || !MustWait(owner.Player)) return true;
             return !Hold(command.ToString(), () => owner.TranslateCommand(command));
         }
@@ -292,7 +297,7 @@ namespace ScopeHandjob
         private static void SendHandHome(string why)
         {
             Log($"{why}: hand going back to the handguard first");
-            if (phase == Phase.Return) return;
+            if (phase == Phase.Return || phase == Phase.Idle) return;
             EndSwing();
             if (strokes)
             {
@@ -320,6 +325,7 @@ namespace ScopeHandjob
                 return;
             }
             if (phase != Phase.Idle) return;
+            if (SwapAway) return;
             HeldRequest next = held[0];
             held.RemoveAt(0);
             Log($"hand back on the handguard: {next.What} goes to the game now (waited {Time.time - heldSince:0.00} s)");

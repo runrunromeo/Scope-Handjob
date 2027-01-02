@@ -52,7 +52,13 @@ namespace ScopeHandjob
         /// </summary>
         internal static bool DrawReticle(RenderStackStructure.Core.ImageEffectContext context, MaterialPropertyBlock block, Renderer r)
         {
-            if (phase == Phase.Idle || coverErrors.Off) return !ReticleCovered(r);
+            if (coverErrors.Off) return !ReticleCovered(r);
+            if (phase == Phase.Idle)
+            {
+                Player p = GameHandOut(); // a reload and the like (src/GameHand.cs)
+                if (p != null) ReticleDepth.Record(context, block, p);
+                return !ReticleCovered(r);
+            }
             if (Holds(housedNow, r)) return false;
             return ReticleDepth.Record(context, block, player) || !ReticleCovered(r);
         }
@@ -78,13 +84,20 @@ namespace ScopeHandjob
             if (coverErrors.Off || p == null) return;
             try
             {
+                if (gameHandFrame >= 0 && p.IsYourPlayer) GameHandHome();
                 if (p != player) return;
-                if (phase == Phase.Idle || side != HandSide.Left)
+                if (phase != Phase.Idle && RightFlips)
+                {
+                    ShellCover(p); // right hand on a flip magnifier: its housing hides the reticle, not the hand (src/RightFlip.cs)
+                    return;
+                }
+                if (phase == Phase.Idle)
                 {
                     EndReticleCover();
                     return;
                 }
                 var limbs = p._limbs;
+                if (side == HandSide.Right) limbs = limbs != null && limbs.Length > 1 ? new[] { limbs[1] } : null; // that arm's own fingers
                 Transform hand = limbs != null && limbs.Length > 0 && limbs[0] != null && limbs[0].solver.bone3 != null ? limbs[0].solver.bone3.transform : null;
                 Transform weapon = p.HandsController != null ? p.HandsController.WeaponRoot : null;
                 Camera cam = Camera.main;
@@ -310,7 +323,7 @@ namespace ScopeHandjob
             seenThroughLogged.Clear();
             coveredNow.Clear();
             housedNow.Clear();
-            ReticleDepth.Rest();
+            if (gameHandFrame < 0) ReticleDepth.Rest(); // else a move of the game goes on (src/GameHand.cs)
             if (coverWasOn.Count > 0)
             {
                 foreach (KeyValuePair<Renderer, bool> entry in coverWasOn)

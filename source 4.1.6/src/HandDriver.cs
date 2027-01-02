@@ -17,7 +17,7 @@ namespace ScopeHandjob
     /// </summary>
     internal static partial class HandDriver
     {
-        private enum Phase { Idle, Reach, Hold, Act, Return }
+        private enum Phase { Idle, Planning, Reach, Hold, Act, Return } // Planning: only the pose-making build's grip search
 
         private static readonly AccessTools.FieldRef<Player, Transform[]> Markers =
             AccessTools.FieldRefAccess<Player, Transform[]>("_markers");
@@ -61,6 +61,13 @@ namespace ScopeHandjob
         /// <param name="onlyWhileAiming">This input's "Only While Aiming" setting is on (wheel or mode key).</param>
         private static WallGate GateWall(Player.FirearmController fc, Action replay, bool onlyWhileAiming)
         {
+            if (fc != null && MountFirst(fc)) // a heavy gun, F12 Mounted Only (src/HeavyGun.cs)
+            {
+                wallRetry = false;
+                WallLog(WallGuard.State.Clear, "heavy gun not mounted, Heavy Guns Animation = Mounted Only: scope / sight use refused");
+                Notices.MountRefused();
+                return WallGate.Refuse;
+            }
             if (!Settings.WallBlocksSights.Value || fc == null) return WallGate.Go;
             WallGuard.State state = WallGuard.Check(fc, out string detail);
             if (state == WallGuard.State.Clear)
@@ -171,6 +178,8 @@ namespace ScopeHandjob
         private static HandSide side;
         private static HandRig rig;
         private static GripPlan plan;
+        private static PoseFrame poseFrame;    // the part's own directions in this move
+        private static bool editing => false; // the pose editor is only in the pose-making build
         private static bool leverReverse;      // lever is at the other position than the one its pose was made on
         // Lever / dial with 3+ positions (Walther MRS, BOSS Xe): the position it is at (Levers index), where the hand's
         // turn about the lever's pivot starts this press (degrees from the pose) and how far it pushes (signed: the way the
@@ -343,6 +352,7 @@ namespace ScopeHandjob
                 if (gate != WallGate.Go) return 0f;
             }
             if (!Mathf.Approximately(raw, 0f) && phase == Phase.Idle && TryGetMainController(out _, out Player.FirearmController shortStockGun) &&
+                !RightHandlesShortStock &&
                 StanceSupport.InShortStockHip(shortStockGun))
             {
                 if (!Settings.LowerShortStock.Value) return 0f; // toggle off: no magnification change in Short Stock
@@ -370,6 +380,8 @@ namespace ScopeHandjob
                 ScopeTarget t = ScopeTargets.ForKnob(handler, owner);
                 if (t == null || !HasHandFor(t)) return raw; // no hand for this knob at all: the vanilla zoom
                 if (!HandTurnNow(p, fc, out string why)) return Settings.WaitForHand.Value ? WaitZoom(fc, handler, raw, why) : raw;
+                float scroll = raw;
+                if (RightStanceFirst(fc, t, () => { replayHandler = handler; replayZoom = scroll; rightScrollAt = Time.time; })) return 0f;
                 if (!Begin(p, fc, t)) return raw;
                 TookHand("mouse wheel");
                 wheelMove = true; // gun shake at the hand's four moments
@@ -440,6 +452,7 @@ namespace ScopeHandjob
 
             // Option: the key only works while aiming. The mod's own replays (a press made while aiming) still go through.
             if (Settings.ModeKeyOnlyAiming.Value && ownCalls == 0 && !fc.IsAiming
+                && !AimPutAway(fc)
                 )
             {
                 Log("mode key while not aiming: ignored (Zoom / Mode Key Only While Aiming)");
@@ -453,9 +466,14 @@ namespace ScopeHandjob
                 return false;
             }
 
+            // The game counts sights by item data and can end up at another one than you aim through (WTT-Armory's Aimpoint CS).
+            // From here on the request is for your sight; it goes through this prefix again, network copy included.
+            ScopeState[] aimed = OntoAimedSight(fc, states);
+            if (aimed != null) states = aimed;
+
             // The selected aim point belongs to no listed sight (MMGA's SkeetIR clip-on in front of a scope): the game asks
             // nobody to move on, yet still snaps every variable scope. That press is for the variable scope behind.
-            ScopeState[] orphan = OrphanPress(fc, states);
+            ScopeState[] orphan = OrphanPress(fc, states) ?? CoverBehindSkeet(fc, states); // (a lens cover behind the SkeetIR: src/SkeetBehind.cs)
             if (orphan != null)
             {
                 OwnSetScopeMode(fc, orphan);
@@ -465,6 +483,7 @@ namespace ScopeHandjob
             // From the hip the key is for the main sight: a canted sight selected for aiming, or a backup red dot while a
             // scope magnifies, hands the change to that one instead (through this prefix again, with the hand).
             if (!fc.IsAiming
+                && !AimPutAway(fc)
                 )
             {
                 ScopeState[] redirected = RedirectFromHip(fc, states);
@@ -478,6 +497,12 @@ namespace ScopeHandjob
                     OwnSetScopeMode(fc, redirected);
                     return false;
                 }
+            }
+
+            if (aimed != null)
+            {
+                OwnSetScopeMode(fc, aimed);
+                return false;
             }
 
             // Nothing to switch (a one-mode sight): no press at all, not even the vanilla press animation.
@@ -497,6 +522,7 @@ namespace ScopeHandjob
                     if (owner != null && ReferenceEquals(owner.HandsController, fc)) OwnSetScopeMode(fc, wallCopy);
                 }, Settings.ModeKeyOnlyAiming.Value) != WallGate.Go) return false;
             if (phase == Phase.Idle && StanceSupport.InShortStockHip(fc) && ChangesAnyZoom(fc, states)
+                && !RightHandlesShortStock
                 )
             {
                 // Toggle off: no magnification change in Short Stock; a palette / reticle change goes through without the hand.
@@ -558,6 +584,8 @@ namespace ScopeHandjob
                     Log($"mode change on {vc.name}: no hand now, {why}; vanilla (Wait For Hand off)");
                     return true;
                 }
+                ScopeState[] rightCopy = (ScopeState[])states.Clone();
+                if (RightStanceFirst(fc, t, () => OwnSetScopeMode(fc, rightCopy))) return false; // through this prefix again
                 if (!Begin(p, fc, t)) return true;
                 TookHand("mode key");
 
@@ -610,7 +638,7 @@ namespace ScopeHandjob
             if (ScopeTargets.ChangesZoom(vc.SightMod, state, zoom)) return true;
             if (zoom != null || !ScopeTargets.ChangesVisibleMode(vc, state)) return false;
             ScopeTarget t = ScopeTargets.ForMode(vc);
-            return t != null && PoseStore.Find(t, Settings.HandToUse, out _) != null;
+            return t != null && PoseStore.Find(t, HandFor(t), out _) != null;
         }
 
         /// <summary>Your player is aiming down sights (no player / gun: counts as aiming, so nothing is blocked).</summary>
@@ -649,7 +677,7 @@ namespace ScopeHandjob
         }
 
         /// <summary>The hand is doing something (for Stance Overhaul support: Short Stock waits for it).</summary>
-        internal static bool Busy => phase != Phase.Idle;
+        internal static bool Busy => phase != Phase.Idle || SwapAway;
 
         // ---------------------------------------------------------------- per frame (Player.IkProcess)
 
@@ -671,6 +699,19 @@ namespace ScopeHandjob
             }
         }
 
+        /// <summary>Right hand (dev build, experimental): overrides limb 1 of the player's FinalIK after EFT sets it.</summary>
+        internal static void AfterIk(Player p)
+        {
+            AimSwapArm(p); // src/HandSwap.cs
+            if (phase == Phase.Idle || phase == Phase.Planning || p != player || side != HandSide.Right) return;
+            LimbIK[] limbs = Limbs(p);
+            if (limbs == null || limbs.Length < 2 || limbs[1] == null) return;
+            IKSolverLimb solver = limbs[1].solver;
+            if (Mathf.Abs(solver.IKPositionWeight) <= float.Epsilon) return; // EFT skipped this hand
+            solver.SetIKPosition(bonePosition);
+            solver.SetIKRotation(boneRotation);
+        }
+
         private static void Step(Player p, float distance2Camera)
         {
             Phase before = phase;
@@ -679,6 +720,7 @@ namespace ScopeHandjob
                 if (lostHand || target == null || !target.Alive || plan == null || plan.Anchor == null) { LetGoOfKnob(); Stop(); return; }
                 if (phase != Phase.Return) Log("interrupted: hand going back, held change dropped");
                 EndSwing();
+                if (side == HandSide.Right && rightClear && phase == Phase.Act && modeDone) actProgress = 1f; // the magnifier jumped to its end: the hand leaves from there
                 if (strokes)
                 {
                     // A quick twist cut short stops where the knob is now: no hand, no more turning (user 2026-11-26).
@@ -698,7 +740,10 @@ namespace ScopeHandjob
             switch (phase)
             {
                 case Phase.Reach:
-                    weight = Mathf.MoveTowards(weight, 1f, dt / Mathf.Max(0.01f, Settings.ReachTime.Value));
+                    StepRightClear(); // its way round the gun is worked out meanwhile, a little every frame (src/RightGun.cs)
+                    if (BraceComing) break; // right hand: F12, how long it waits while the gun is pulled in (0 = not at all, src/RightBrace.cs)
+                    if (SwapHoldsLeft) break; // left hand: on the handguard until the right one has it (src/HandSwap.cs)
+                    weight = Mathf.MoveTowards(weight, 1f, dt / Mathf.Max(0.01f, AtOnePace(p, distance2Camera, side == HandSide.Right ? RightReachSeconds : Settings.ReachTime.Value)));
                     ReadShellAhead(); // a magnifier's meshes, one a frame (src/FlipSwitch.cs)
                     if (weight >= 1f) Arrive();
                     break;
@@ -733,9 +778,13 @@ namespace ScopeHandjob
                     // The game took the hand (reload, mag check): back within 0.15 s so its magazine does not float.
                     // (Dev build: those commands wait for the hand instead, so this is only for actions started otherwise.)
                     float returnTime = gunTookHand ? Mathf.Min(Settings.ReturnTime.Value, QuickReturnTime) : Settings.ReturnTime.Value;
-                    weight = Mathf.MoveTowards(weight, 0f, dt / Mathf.Max(0.01f, returnTime));
+                    StepRightClear();
+                    if (side == HandSide.Right && !gunTookHand) returnTime = RightReturnSeconds(p); // its own pace (src/RightPath.cs)
+                    if (fireWaiting) returnTime = Mathf.Min(returnTime, Settings.FireReturnTime); // right hand: a shot waits for it
+                    weight = Mathf.MoveTowards(weight, 0f, dt / Mathf.Max(0.01f, AtOnePace(p, distance2Camera, returnTime))); // one speed in line and aside (src/FlipPace.cs)
                     if (weight <= 0f)
                     {
+                        if (fireCancelsMove) LetGoOfKnob(); // cancelled before the hand left: the ring must not go on alone
                         BackOnGripShake(p);
                         Player.FirearmController again = controller;
                         ScopeState[] next = TakeQueuedPress(); // magnifier pressed again meanwhile: flip it once more
@@ -758,6 +807,8 @@ namespace ScopeHandjob
             // magnification arrived at the far twist limit and cut through the gun both ways; the posed twist is clean).
             // A magnifier folded aside: there as it goes home from there (FlipReachTurns), also when called off on the way.
             bool turnBack = (unwindArmed || target.Kind == PartKind.Knob || FlipReachTurns()) && Settings.TurnBack && (phase == Phase.Return || phase == Phase.Reach);
+            if (editing || (side == HandSide.Right && (rightClear || rightOverGun))) turnBack = false; // right hand off a flip magnifier / over the gun: its own way, clean from either end
+            else if (rightBehind && target.Kind == PartKind.Lever) turnBack = phase == Phase.Return || phase == Phase.Reach; // there and back by the posed end
             unwind = turnBack ? Ease(Mathf.InverseLerp(0.9f, 0.5f, weight)) : 0f;
 
             int index = (int)side;
@@ -796,12 +847,19 @@ namespace ScopeHandjob
             bonePosition = e < 0.5f
                 ? RoundTheGun(p, basePos, via, Ease(e / 0.5f)) // grip <-> in-between point: round the gun's side
                 : Vector3.Lerp(via, endPos, Ease((e - 0.5f) / 0.5f));
-            bonePosition = CapHandHeight(p, bonePosition, endPos); // Max Hand Height, on the way there / back only
+            if (side == HandSide.Right) bonePosition = RightHandAt(p, basePos, via, endPos, e, Quaternion.Angle(baseRot, endRot)); // the same way at one pace (src/RightPath.cs)
+            if (side != HandSide.Right) bonePosition = CapHandHeight(p, bonePosition, endPos); // Max Hand Height, on the way there / back only
             boneRotation = Quaternion.Slerp(baseRot, endRot, Ease(Mathf.Min(1f, e * 1.4f)));
+            if (side == HandSide.Right)
+            {
+                boneRotation = RightHandTurn(baseRot, endRot); // src/RightClear.cs
+                OffTheBounce(ref bonePosition); // the gun bounces in the shoulder, the hand in the air does not (src/RightBrace.cs)
+                HoldRightFingers(e, endPos);
+            }
 
             if (side == HandSide.Left)
             {
-                TipBack(e, endPos, endRot); // off a flip magnifier (src/HandShape.cs)
+                TipBack(e, endRot); // off a flip magnifier (src/HandShape.cs)
                 ShapeLeftFingers(e, basePos, endPos); // loose on the way, the posed shape close to the part (src/HandShape.cs)
                 rig.IkTarget.transform.SetPositionAndRotation(bonePosition, boneRotation);
                 LeftTarget(p) = rig.IkTarget;
@@ -809,6 +867,8 @@ namespace ScopeHandjob
                 wroteTarget = true; // from now on any other target put there means the game took the hand (door...)
                 LiftMountedLeftIk(p, e);
             }
+
+            if (side == HandSide.Right) RightShoulder(p, Ease(e)); // src/RightArm.cs
         }
 
         private static bool mountLiftLogged; // Debug Log: once per move
@@ -1060,6 +1120,12 @@ namespace ScopeHandjob
             mountShiftDone = done;
         }
 
+        /// <summary>After the arms are solved.</summary>
+        internal static void AfterIkApply(Player p)
+        {
+            if (p == player && phase != Phase.Idle && side == HandSide.Right) RestoreRightGoal();
+        }
+
         private static string EyeReport() => "";
 
         // Shoulder lean (user 2026-12-05): gun mounted, the body stays put while the gun swings about the mount, so with
@@ -1307,6 +1373,11 @@ namespace ScopeHandjob
                         float pushed = Unwound(SteppedLever ? SteppedLeverAngle(actProgress) : amount * throw01);
                         turn = Quaternion.AngleAxis(pushed, pushAxis);
                         if (!SteppedLever) NoteThrow(pivot, pushAxis, amount, pushed);
+                        if (rightBehind)
+                        {
+                            RideBehind(pivot, turn, ref pos, ref rot, ref approach); // thumb and index go with the lever, the hand turns less (src/RightBehind.cs)
+                            return;
+                        }
                         pos = pivot + turn * (pos - pivot);
                         rot = turn * rot;
                         approach = turn * approach;
@@ -1362,7 +1433,7 @@ namespace ScopeHandjob
                         }
                         hand = Unwound(hand);
                         plan.Flip.Pose(ref pos, ref rot, hand);
-                        approach = plan.Flip.Rotation(hand) * approach;
+                        approach = NotPastIt(approach, plan.Flip.Rotation(hand) * approach);
                     }
                     return;
             }
@@ -1378,6 +1449,7 @@ namespace ScopeHandjob
             // Knob: the reach comes in by way of the posed twist; going home it does NOT turn back (user 2026-12-05: ring-zoom
             // scopes are left out of Turn Back Before Going Home), nor when reaching again after letting go.
             if (target.Kind == PartKind.Knob) return unwindArmed ? now : Mathf.Lerp(now, 0f, unwind);
+            if (rightBehind && target.Kind == PartKind.Lever) return Mathf.Lerp(now, 0f, unwind); // from its far end too: by way of the posed one, clear of the gun
             if (captureUnwind)
             {
                 unwindAngle = now; // first frame on the part: where the hand arrived
@@ -1389,6 +1461,7 @@ namespace ScopeHandjob
             // Go Round The Gun keeps it clear of the gun.
             if (target.Kind == PartKind.Magnifier)
             {
+                if (!Settings.TurnBack) return now; // (unwind stays 0 then)
                 if (!unwindArmed) return FlipReachTurns() ? Mathf.Lerp(now, 0f, unwind) : now; // has not been on it yet
                 if (phase != Phase.Return)
                 {
@@ -1435,6 +1508,19 @@ namespace ScopeHandjob
         private static bool OnePoseFlip => side == HandSide.Left && plan?.Flip != null && plan.Anchor != null && ShellFlips && !plan.CloseFlip &&
             plan.FlipMover == FlipMover.WholeHand && plan.FlipFollow >= 0.99f;
 
+        /// <summary>
+        /// The in-between point of a magnifier turned aside. It turned with the magnifier: 70 mm off its left edge in line became 70 mm off
+        /// its top AND up to 30 mm further right once folded to the right (HHS-1, 95 deg), so the left hand went past the magnifier to the
+        /// right, then back onto it, and its first step home was to the right too (user 2027-01-01). Now nothing of it points
+        /// away from the hand's own side of the gun: onto the folded magnifier from above, and up off it. In line (and a pose that
+        /// comes in from the far side there): as it was.
+        /// </summary>
+        private static Vector3 NotPastIt(Vector3 inLine, Vector3 turned)
+        {
+            if (!OnePoseFlip || player == null || !GunFrame(player, out _, out _, out Vector3 outward) || Vector3.Dot(inLine, outward) < 0f) return turned;
+            return turned - outward * Mathf.Min(0f, Vector3.Dot(turned, outward));
+        }
+
         private static bool flipReachDecided, flipReachTurns;
 
         /// <summary>
@@ -1449,7 +1535,7 @@ namespace ScopeHandjob
             if (plan == null || target == null) return false;
             flipReachDecided = true;
             flipReachTurns = false;
-            if (!target.Reverse || !OnePoseFlip) return false;
+            if (!Settings.TurnBack || !target.Reverse || !OnePoseFlip) return false;
             float rise = FlipRise(1f, 0f);
             flipReachTurns = rise < -0.005f;
             Log($"flip part: folded aside, going there {(flipReachTurns ? "by way of its in-line spot, as home from there" : "straight")} " +
@@ -1626,10 +1712,11 @@ namespace ScopeHandjob
         /// <summary>Starts a hand move to this scope part with its saved pose. No pose for it: false (vanilla change).</summary>
         private static bool BeginCore(Player p, Player.FirearmController fc, ScopeTarget t)
         {
-            HandSide wanted = HandSide.Left;
+            HandSide wanted = HandFor(t); // the right one on a heavy gun (src/HeavyGun.cs); hands changed: the left one (src/HandSwap.cs)
+            int index = wanted == HandSide.Right ? 1 : 0;
             LimbIK[] limbs = Limbs(p);
-            if (limbs == null || limbs.Length == 0 || limbs[0] == null) return false;
-            IKSolverLimb solver = limbs[0].solver;
+            if (limbs == null || limbs.Length <= index || limbs[index] == null) return false;
+            IKSolverLimb solver = limbs[index].solver;
 
             if (rig == null || !rig.Alive || rig.Owner != p || rig.Side != wanted)
             {
@@ -1640,7 +1727,9 @@ namespace ScopeHandjob
             if (rig.FingersTakenByOther) return false;
 
             EFT.Firearms firearms = FirearmsOf(fc);
-            if (firearms == null || WeaponRoot(fc, firearms) == null) return false;
+            if (firearms == null) return false;
+            Transform weaponRoot = WeaponRoot(fc, firearms);
+            if (weaponRoot == null) return false;
 
             SavedPose saved = PoseStore.Find(t, wanted, out _);
             // A flip part that is open now (lens cover up): its closing pose, if it has one.
@@ -1656,8 +1745,9 @@ namespace ScopeHandjob
             }
             if (saved == null) return false; // no pose for this scope: the vanilla change, no hand
 
+            PlanSwap(p, fc, t, weaponRoot, ViewTransform(p)); // before the hand copy takes the pose's shape
             rig.Sync(solver.bone3.transform, PoseStore.BaseFor(saved, rig));
-            BasePose(p, 0, 0f, out Vector3 startPos, out Quaternion startRot);
+            BasePose(p, index, 0f, out Vector3 startPos, out Quaternion startRot);
 
             // Lever: the pose belongs to the lever position it was made on; from the other position the move runs backwards.
             Transform poseLever = null;
@@ -1671,12 +1761,14 @@ namespace ScopeHandjob
             PoseFrame frame = PoseFrame.Create(t, fc, ViewTransform(p), wanted, poseLever);
             ResetMove(p, fc, t, wanted, startPos, startRot);
             leverReverse = poseLever != null && poseLever != t.Part;
+            poseFrame = frame;
             // Rotary knob on a button scope: posed in the first mode, so in every other mode it sits turned and turns back.
             if (t.Kind == PartKind.Button) leverReverse = t.ModeIndex % 2 == 1;
             StartMove(PoseBuilder.Build(rig, frame, saved.Values, saved.LeverPush, saved.Face, saved.ButtonTwist, saved.Axis, saved.Follow, saved.Mover));
             plan.CloseFlip = closeFlip;
             plan.TwistBack = saved.TwistBack;
             plan.ThumbSwipe = saved.ThumbSwipe;
+            PlanRightClear(p, weaponRoot, startPos, startRot); // right hand on a flip magnifier: how it gets there and off it (src/RightClear.cs)
             SetupLeverSteps(t);
             SetupStrokes();
             return true;
@@ -1690,6 +1782,11 @@ namespace ScopeHandjob
             unwind = unwindAngle = 0f;
             flipReachDecided = flipReachTurns = false;
             ResetGrip();
+            poseFrame = null;
+            fireCancelsMove = false;
+            rightClear = false;
+            rightOver = rightCover = rightBehind = rightTilts = rightOverGun = false;
+            clearJob = null;
             player = p;
             controller = fc;
             target = t;
@@ -1724,6 +1821,8 @@ namespace ScopeHandjob
             rig.HoldFingers();
             looseFor = null; // src/HandShape.cs
             beenOnPart = false;
+            paceKnown = false; // src/FlipPace.cs
+            paceInLine = paceAside = 1f;
             shapeBegan = -1f;
             shapeLogged = false;
         }
@@ -1766,6 +1865,10 @@ namespace ScopeHandjob
             }
             borrowedHand = null;
             rig?.ReleaseFingers();
+            UndoRightShoulder();
+            RestoreRightGoal();
+            clearJob = null;
+            fireCancelsMove = false;
             ResetGrip();
             ReportHandHeight();
             ReportMountedReach();
@@ -1840,6 +1943,7 @@ namespace ScopeHandjob
                 gunTookHand = true;
                 return true;
             }
+            if (fireWaiting || fireCancelsMove) return true; // right hand: a shot waits for it / came before it left (src/RightFire.cs)
             if (FiringOnRing()) return true; // firing: the hand goes back to the handguard (Hardcore Mode or not)
             if (WallSendsHome(p)) return true; // gun pushed back too far by a wall (no Stance Overhaul / Short Stock / against the body)
             return p.IsSprintEnabled;

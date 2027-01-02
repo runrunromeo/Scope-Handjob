@@ -45,7 +45,33 @@ namespace ScopeHandjob
             // worked because our GUID sorts after Stance Overhaul's (found 2026-11-26).
             MethodBase ikProcess = AccessTools.Method(typeof(Player), "IkProcess", new[] { typeof(float) });
             if (ikProcess == null) throw new MissingMethodException("game method not found for IkProcessPrefix");
-            harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPrefix)) { priority = Priority.Last });
+            harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPrefix)) { priority = Priority.Last },
+                postfix: new HarmonyMethod(typeof(Patches), nameof(IkProcessPostfix))); // postfix: right hand
+            // Right hand: the gun pulled into the shoulder (src/RightBrace.cs): after Stance Overhaul's prefix (400) has put the
+            // gun in place, before any mod's hands (0); the sway stands still meanwhile.
+            harmony.Patch(ikProcess, prefix: new HarmonyMethod(typeof(Patches), nameof(BracePrefix)) { priority = 1 });
+            // Right hand off the grip: a trigger pull waits until it is back (src/RightFire.cs).
+            MethodBase trigger = AccessTools.Method(typeof(Player.FirearmController), "SetTriggerPressed", new[] { typeof(bool) });
+            if (trigger != null) harmony.Patch(trigger, prefix: new HarmonyMethod(typeof(Patches), nameof(TriggerPrefix)) { priority = Priority.First });
+            else Plugin.Log.LogWarning(Plugin.LogTag + " FirearmController.SetTriggerPressed not found: shots do not wait for the right hand");
+            // Right hand behind the sight: the aim key meanwhile is remembered, aiming goes on once the hand is on the grip.
+            MethodBase toggleAim = AccessTools.Method(typeof(Player.FirearmController), "ToggleAim", Type.EmptyTypes);
+            MethodBase setAim = AccessTools.Method(typeof(Player.FirearmController), "SetAim", new[] { typeof(bool) });
+            if (toggleAim != null && setAim != null)
+            {
+                harmony.Patch(toggleAim, prefix: new HarmonyMethod(typeof(Patches), nameof(ToggleAimPrefix)) { priority = Priority.First });
+                harmony.Patch(setAim, prefix: new HarmonyMethod(typeof(Patches), nameof(SetAimPrefix)) { priority = Priority.First });
+            }
+            else Plugin.Log.LogWarning(Plugin.LogTag + " FirearmController.ToggleAim / SetAim not found: aiming does not wait for the right hand");
+            foreach (Type sway in new[] { typeof(EFT.Animations.BreathEffector), typeof(EFT.Animations.HandShakeEffector) })
+            {
+                MethodBase process = AccessTools.Method(sway, "Process", new[] { typeof(float) });
+                if (process != null) harmony.Patch(process, prefix: new HarmonyMethod(typeof(Patches), nameof(SwayPrefix)) { priority = Priority.First });
+                else Plugin.Log.LogWarning(Plugin.LogTag + " " + sway.Name + ".Process not found: that sway goes on while the right hand works");
+            }
+            // After the arms are solved: the right elbow's goal goes back to where the game had it (src/RightArm.cs).
+            MethodBase ikApply = AccessTools.Method(typeof(Player), "IkApply", new[] { typeof(float) });
+            if (ikApply != null) harmony.Patch(ikApply, postfix: new HarmonyMethod(typeof(Patches), nameof(IkApplyPostfix)));
             // The hand covers red dot / holo reticles: tested after the arm is solved (IkApply), and the game's last image
             // pass skips an aimed reticle the hand covers (both optional: missing = the reticle shows over the hand).
             MethodBase ikApplyCover = AccessTools.Method(typeof(Player), "IkApply", new[] { typeof(float) });
@@ -119,6 +145,22 @@ namespace ScopeHandjob
                 }
             }
         }
+
+        /// <summary>Plugin.Start: every mod is loaded (src/StanceLock.cs).</summary>
+        internal static void InstallStanceLock()
+        {
+            try
+            {
+                MethodBase change = harmonyInstance != null ? StanceSupport.LockPoint : null;
+                if (change != null) harmonyInstance.Patch(change, prefix: new HarmonyMethod(typeof(Patches), nameof(StanceChangePrefix)));
+            }
+            catch (Exception error)
+            {
+                Plugin.Log.LogWarning(Plugin.LogTag + " Stance Overhaul's stances do not wait for the gun in the shoulder: " + error.Message);
+            }
+        }
+
+        private static bool StanceChangePrefix(object __instance) => StanceSupport.MayChange(__instance);
 
         private static bool InteractionPrefix(Player __instance, MethodBase __originalMethod, object[] __args) =>
             HandDriver.HoldInteraction(__instance, __originalMethod, __args);
@@ -328,6 +370,7 @@ namespace ScopeHandjob
                 elbowErrors.Fault(error); // elbow left to the game
             }
             HandDriver.LeftElbow(__instance); // elbow and shoulder give way for the wrist (src/LeftElbow.cs), catches its own errors
+            HandDriver.RightElbow(__instance); // F12 slider (src/RightArm.cs), catches its own errors
         }
 
         private static void IkProcessPrefix(Player __instance, float distance2Camera)
@@ -336,9 +379,15 @@ namespace ScopeHandjob
             try
             {
                 HandDriver.UndoLeftShoulder(__instance);
+                HandDriver.SteadyHandguard(__instance); // src/SteadyHand.cs, catches its own errors
                 HandDriver.BeforeIk(__instance, distance2Camera);
+                HandDriver.SwapStep(__instance, distance2Camera); // changed hands: the right one holds the gun (src/HandSwap.cs), catches its own errors
             }
-            catch (Exception error) { armErrors.Fault(error); }
+            catch (Exception error)
+            {
+                HandDriver.LetHandGo(); // as on 5.0: a sight change that waited for the hand goes to the game now
+                armErrors.Fault(error);
+            }
         }
 
         private static void IkApplyCoverPostfix(Player __instance)
@@ -349,7 +398,11 @@ namespace ScopeHandjob
                 HandDriver.AfterArms(__instance); // the elbow's goal back (src/LeftElbow.cs)
                 HandDriver.UpdateReticleCover(__instance); // catches its own errors (switches itself off)
             }
-            catch (Exception error) { armErrors.Fault(error); }
+            catch (Exception error)
+            {
+                HandDriver.LetHandGo(); // as on 5.0: a sight change that waited for the hand goes to the game now
+                armErrors.Fault(error);
+            }
         }
 
         private static void MountSetDataPrefix(EFT.WeaponMounting.PlayerMountingPointData __instance, ref UnityEngine.Vector3 playerTargetPos,
@@ -363,6 +416,31 @@ namespace ScopeHandjob
         {
             try { HandDriver.KeepMount(__instance.MovementContext, __0); }
             catch (Exception error) { HandDriver.MountFault(error); }
+        }
+
+        private static void BracePrefix(Player __instance)
+        {
+            HandDriver.Brace(__instance); // both catch their own errors
+            HandDriver.SwapShakeStep(__instance);
+        }
+
+        private static bool SwayPrefix(object __instance) => !HandDriver.SwayStopped(__instance);
+
+        private static bool TriggerPrefix(Player.FirearmController __instance, bool pressed) => HandDriver.InterceptTrigger(__instance, pressed);
+
+        private static bool ToggleAimPrefix(Player.FirearmController __instance) => HandDriver.InterceptAim(__instance, true, false);
+
+        private static bool SetAimPrefix(Player.FirearmController __instance, bool value) => HandDriver.InterceptAim(__instance, false, value);
+
+        private static void IkProcessPostfix(Player __instance)
+        {
+            HandDriver.AfterIk(__instance);
+        }
+
+        private static void IkApplyPostfix(Player __instance)
+        {
+            try { HandDriver.AfterIkApply(__instance); }
+            catch (Exception) { }
         }
     }
 }

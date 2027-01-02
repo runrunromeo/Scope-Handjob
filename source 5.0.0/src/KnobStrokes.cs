@@ -139,7 +139,7 @@ namespace ScopeHandjob
             SightModVisualControllers owner = ScopeTargets.OwnerOf(firearms, z);
             if (owner == null) return 1f; // not on your gun (not kept: it may be mounted later)
             ScopeTarget t = ScopeTargets.ForKnob(z, owner);
-            SavedPose pose = t != null ? PoseStore.Find(t, Settings.HandToUse, out _) : null;
+            SavedPose pose = t != null ? PoseStore.Find(t, HandFor(t), out _) : null;
             float scale = pose != null ? pose.RingScale : 1f;
             if (knobScales.Count > 64) knobScales.Clear();
             knobScales[id] = new System.Collections.Generic.KeyValuePair<object, float>(firearms, scale);
