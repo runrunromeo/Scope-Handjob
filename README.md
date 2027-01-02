@@ -79,7 +79,8 @@ Only your own character's hand moves. Other players and bots are not changed.
 ## Requirements
 
 - SPT 4.1.6 or SPT 5.0.0. BepInEx comes with SPT.
-- Optional mods: [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul), [WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi), [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads), [JSOC](https://github.com/c11gunworks-lab/JSOC) and [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain).
+- Recommended mod: [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul)
+- Optional mods: [WTT - Content Backport](https://github.com/WelcomeToThursday/WTT-Backport), [WTT - Armory](https://github.com/WelcomeToThursday/WTT-Armory/tree/4.0), [Eco's Attachment Emporium](https://sp-mod.com/mod/2882/ecos-attachment-emporium), [Epic's All In One](https://github.com/EpicRangeTime/EpicRangeTime-Weapons), [Eukyre's Consortium of Things](https://github.com/eukyre/Eukyre-Consortium), [ISB-Aishi](https://github.com/Sam-C-137/ISB-Aishi), [Sankese Arms](https://gitlab.com/Sankese/SankeseArms/-/tree/main?ref_type=heads), [JSOC](https://github.com/c11gunworks-lab/JSOC) and [Make Magnifier Great Again](https://github.com/alanyung-yl/MakeMagnifierGreatAgain).
 
 ## Install
 
