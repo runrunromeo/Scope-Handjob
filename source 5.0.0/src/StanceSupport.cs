@@ -44,7 +44,7 @@ namespace ScopeHandjob
         private static Player.FirearmController owner;
 
         /// <summary>The gun is being lowered out of Short Stock: zoom input is ignored.</summary>
-        internal static bool Lowering => state == State.Lowering;
+        internal static bool Lowering => state == State.Lowering || RightLowering || HandDriver.LeavingAim;
 
         private static bool Bind()
         {
@@ -166,7 +166,8 @@ namespace ScopeHandjob
         }
 
         /// <summary>Stance Overhaul is here and has a Patrol stance (wall support).</summary>
-        internal static bool CanPatrol => Bind() && patrolProperty != null && patrolType != null && state == State.None;
+        // Right hand: Patrol is not one of its stances, so by a wall it is refused as without Stance Overhaul.
+        internal static bool CanPatrol => Settings.HandToUse != HandSide.Right && Bind() && patrolProperty != null && patrolType != null && state == State.None;
 
         /// <summary>
         /// Gun pushed back by a wall (WallGuard): Patrol stance, where Stance Overhaul clears the push; once it is in,
@@ -230,6 +231,7 @@ namespace ScopeHandjob
         /// <summary>Plugin.Update: wait for the stance animation, then bring Short Stock back after the zoom change.</summary>
         internal static void Tick()
         {
+            TickRight();
             if (state == State.None) return;
             try
             {

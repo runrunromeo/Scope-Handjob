@@ -9,7 +9,7 @@ namespace ScopeHandjob
     /// notch the straight thumb bends and pulls the lever all the way back: one movement the other way, a longer one.
     /// A press kept meanwhile goes on from where the thumb is, again one way. The lever turns under the thumb instead of jumping.
     /// The pose is made with the thumb nearly straight, touching the lever in its first position.
-    /// Left hand only. Levers / dials with big steps (BOSS Xe, over 35 deg) keep the short push (SteppedLeverAngle).
+    /// Levers / dials with big steps (BOSS Xe, over 35 deg) keep the short push (SteppedLeverAngle).
     /// A button pose with ThumbSwipe (SUSAT, user 2026-12-25) is that long pull of the MRS on a sight with two modes and nothing
     /// that moves: played backwards from the first mode (the thumb stretches, left to right), as on the MRS from the second.
     /// All places here are metres to the side (across the gun, SideOfPush) from the lever's pivot (swipe: from where the MRS
@@ -51,7 +51,10 @@ namespace ScopeHandjob
         private static void SetupThumbPush()
         {
             tabs = null;
-            if (side == HandSide.Left && rig != null && rig.FingersFound && rig.Thumb.Joints.Length >= 3) FindNotches();
+            // 0.9.177 (user 2026-12-31): the right hand too. The lever, its notches and the way it goes are the sight's own; a right
+            // thumb only does the other half of it: it lies across the gun from the right, so what the left one pushes it pulls, and
+            // the long way back is its push.
+            if (rig != null && rig.FingersFound && rig.Thumb.Joints.Length >= 3) FindNotches();
         }
 
         private static void FindNotches()
@@ -85,6 +88,10 @@ namespace ScopeHandjob
             tabs = places;
             thumbPosed = places[posed] - WayFrom(posed) * ThumbBeside;
             thumbReach = places[(posed + 1) % places.Length] - WayFrom(posed) * ThumbBeside;
+            // A right thumb stretches to the gun's left. Posed on the last notch (his start pose) that is its long push back; posed on
+            // another one the next notch lies the other way, so as far to this side.
+            if (side == HandSide.Right && !plan.ThumbSwipe && controller != null && GunFrame(player, out _, out _, out Vector3 outward) &&
+                (thumbReach - thumbPosed) * Vector3.Dot(SideOfPush(), outward) > 0f) thumbReach = 2f * thumbPosed - thumbReach;
             leverMoves = false;
             thumbMeasured = false;
             thumbSpare = plan.ThumbSwipe ? SwipeSpare : 0f;
@@ -106,7 +113,7 @@ namespace ScopeHandjob
         {
             float now = on ? ThumbAt(actProgress) : 0f;
             AimThumb(SwipeNotches.Length - 1, false);
-            if (!leverReverse)
+            if (SwipeStretches)
             {
                 float start = thumbStart, touch = thumbTouch;
                 thumbStart = thumbEnd;
@@ -116,6 +123,9 @@ namespace ScopeHandjob
             }
             if (on) thumbStart = now;
         }
+
+        /// <summary>Swipe, left to right from the first mode on: that is the left thumb stretching, and the right one pulling.</summary>
+        private static bool SwipeStretches => leverReverse == (side == HandSide.Right);
 
         /// <summary>Across the gun, level with the lever's turn (which of the two ways does not matter, it is the same all along).</summary>
         private static Vector3 SideOfPush() =>
@@ -135,7 +145,7 @@ namespace ScopeHandjob
             thumbTouch = tabs[leverAt] - way * ThumbBeside;
             thumbDone = tabs[(leverAt + 1) % n] - way * ThumbBeside;
             thumbStart = thumbTouch - way * (push ? ThumbRunUp : ThumbPast);
-            thumbEnd = push ? thumbDone : thumbDone + way * ThumbFollow;
+            thumbEnd = push ? thumbDone : thumbDone + way * FollowPull(way);
             // Push: the same stroke at every notch. Pull: begins as stretched as a push ends.
             handTo = push ? thumbTouch - thumbPosed : thumbStart - thumbReach;
             // A thumb too short for that stroke, or a hand that would go far over (its index into the sight): a thumb that lies
@@ -147,6 +157,16 @@ namespace ScopeHandjob
             thumbTouch -= outward * back;
             thumbDone -= outward * back;
             thumbEnd -= outward * back;
+            // Right hand, the long push back to the first notch: a pull of one short notch comes next, and that begins on the far side of
+            // the lever. So this push goes on over it, with the hand further out (where the pulls have it too) and the same thumb stroke;
+            // without it a press kept meanwhile found the thumb already past the lever, which then turned by itself (2026-12-31).
+            int next = (leverAt + 1) % n;
+            if (push && side == HandSide.Right && !plan.ThumbSwipe && WayFrom(next) != way && Mathf.Abs(tabs[(next + 1) % n] - tabs[next]) < 2f * ThumbBeside)
+            {
+                thumbStart += way * ThumbFollow;
+                thumbEnd += way * ThumbFollow;
+                handTo += way * ThumbFollow;
+            }
             handFrom = on ? hand : handTo;
             if (!on) return;
             thumbStart = now; // one way only: on from here (already past the lever = its pad is on it, it takes it along at once)
@@ -154,6 +174,16 @@ namespace ScopeHandjob
             // The hand stays where it is; it only goes along (the same way) where the thumb alone would be too short.
             float need = thumbEnd - thumbPosed - outward * (stroke - lack);
             handTo = push && way * (need - hand) > 0f ? need : hand;
+        }
+
+        /// <summary>
+        /// Pull: how far the thumb goes on after the lever has stopped. When the next push goes the same way again (one notch after the
+        /// other pulled) only half that notch: a press kept meanwhile has to find the lever still ahead of the thumb.
+        /// </summary>
+        private static float FollowPull(float way)
+        {
+            int next = (leverAt + 1) % tabs.Length;
+            return WayFrom(next) != way ? ThumbFollow : Mathf.Min(ThumbFollow, Mathf.Abs(tabs[(next + 1) % tabs.Length] - tabs[next]) * 0.5f);
         }
 
         /// <summary>Kept press: the thumb is on the lever, on to the next position from where it is.</summary>
@@ -238,7 +268,7 @@ namespace ScopeHandjob
         private static bool thumbLogged;
 
         private static void LogThumb() =>
-            Log($"thumb lever: {(plan.ThumbSwipe ? leverReverse ? "swipe as on the MRS" : "swipe, the MRS one backwards" : leverAt + " -> " + (leverAt + 1) % tabs.Length)}, thumb {thumbStart * 1000f:0.0} -> {thumbEnd * 1000f:0.0} mm across, " +
+            Log($"thumb lever: {(plan.ThumbSwipe ? SwipeStretches ? "swipe, the MRS one backwards" : "swipe as on the MRS" : leverAt + " -> " + (leverAt + 1) % tabs.Length)}, thumb {thumbStart * 1000f:0.0} -> {thumbEnd * 1000f:0.0} mm across, " +
                 $"off its mark {thumbOff * 1000f:0.0} mm, lever {(plan.ThumbSwipe ? "none" : leverMoves ? "turned with it" : "had moved before")}");
 
         /// <summary>
